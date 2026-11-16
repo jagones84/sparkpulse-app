@@ -6,7 +6,7 @@ Dashboard Android nativa per il monitoraggio della DGX Spark.
 
 ```bash
 export JAVA_HOME=/usr/lib/jvm/java-17-openjdk-arm64
-export ANDROID_HOME=/home/user/Repositories/android-dev/android-sdk
+export ANDROID_HOME=/home/user/Repositories/_workspace/android-dev/android-sdk
 ./gradlew clean testDebugUnitTest assembleDebug
 ```
 
