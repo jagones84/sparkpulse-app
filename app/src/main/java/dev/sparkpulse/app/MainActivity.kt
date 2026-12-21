@@ -108,12 +108,13 @@ object PulseConfig {
 @Composable
 private fun SparkPulseRoot() {
     val dashModel: StatusViewModel = viewModel()
+    val chatModel: ChatViewModel = viewModel()
     var tab by rememberSaveable { mutableStateOf(0) }
     Column(Modifier.fillMaxSize()) {
         SparkTabBar(tab) { tab = it }
         Box(Modifier.weight(1f)) {
             when (tab) {
-                1 -> ChatScreen(host = dashModel.state.value.host)
+                1 -> ChatScreen(host = dashModel.state.value.host, model = chatModel)
                 else -> SparkPulseDashboard(dashModel)
             }
         }

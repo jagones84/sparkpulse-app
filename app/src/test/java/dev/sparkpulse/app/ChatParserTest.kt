@@ -21,6 +21,16 @@ class ChatParserTest {
     }
 
     @Test
+    fun `reads streamed deltas, content first then reasoning`() {
+        val c = """{"choices":[{"delta":{"content":"Ciao"}}]}"""
+        val r = """{"choices":[{"delta":{"reasoning_content":"pensiero"}}]}"""
+        val empty = """{"choices":[{"delta":{"role":"assistant","content":""}}]}"""
+        assertEquals("Ciao", ChatParser.parseDelta(c))
+        assertEquals("pensiero", ChatParser.parseDelta(r))
+        assertEquals("", ChatParser.parseDelta(empty))
+    }
+
+    @Test
     fun `surfaces a server error payload`() {
         val json = """{"error":"router unreachable"}"""
         assertThrows(IllegalStateException::class.java) { ChatParser.parseResult(json) }
