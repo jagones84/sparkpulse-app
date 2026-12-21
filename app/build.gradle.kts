@@ -11,8 +11,8 @@ android {
         applicationId = "dev.sparkpulse.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 46
-        versionName = "1.7.0"
+        versionCode = 47
+        versionName = "1.7.1"
     }
 
     buildTypes {

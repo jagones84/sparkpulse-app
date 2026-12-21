@@ -33,7 +33,7 @@ class StatusRepository {
      * which proxies to the local router. Long read timeout — a cold model
      * can take minutes to load before the first token.
      */
-    fun chat(host: String, alias: String, history: List<ChatLine>): String {
+    fun chat(host: String, alias: String, history: List<ChatLine>): ChatResult {
         val messages = org.json.JSONArray()
         history.forEach { line ->
             messages.put(JSONObject().put("role", line.role).put("content", line.text))
@@ -50,7 +50,7 @@ class StatusRepository {
             connection.setRequestProperty("Content-Type", "application/json; charset=utf-8")
             connection.outputStream.bufferedWriter().use { it.write(payload) }
             if (connection.responseCode !in 200..299) error("HTTP ${connection.responseCode}")
-            ChatParser.parseReply(connection.inputStream.bufferedReader().use { it.readText() })
+            ChatParser.parseResult(connection.inputStream.bufferedReader().use { it.readText() })
         } finally {
             connection.disconnect()
         }
