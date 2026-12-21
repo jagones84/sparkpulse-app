@@ -45,6 +45,23 @@ internal val ForgeViolet = Color(0xFFB56CFF)     // accent 2         (--acc2)
 internal val ForgeAccent = Color(0xFF8B7BF0)     // brand accent     (--accent)
 internal val ForgeYou = Color(0xFF8FB6FF)        // user accent      (--you)
 
+// Short `F*` aliases for the tokens above (moved here from the removed
+// ForgeScreen.kt, which used to host them; CommandScreen still uses them).
+internal val FInk = ForgeInk
+internal val FPanel = ForgePanel
+internal val FPanelRaised = ForgePanelRaised
+internal val FTextMain = ForgeTextMain
+internal val FTextMuted = ForgeTextMuted
+internal val FLine = ForgeLine
+internal val FMint = ForgeMint
+internal val FBlue = ForgeBlue
+internal val FYou = ForgeYou
+internal val FAmber = ForgeAmber
+internal val FCoral = ForgeCoral
+internal val FViolet = ForgeViolet
+internal val FAccent = ForgeAccent
+
+
 /** Brand gradient used by titles and the active pill. */
 internal val ForgeGradient = listOf(ForgeAccent, ForgeViolet, ForgeBlue)
 

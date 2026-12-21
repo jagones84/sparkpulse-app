@@ -93,15 +93,10 @@ private fun SparkPulseRoot() {
     val context = LocalContext.current
     var tab by rememberSaveable { mutableStateOf(0) }
     Column(Modifier.fillMaxSize()) {
-        ForgeTabBar(tab) { tab = it }
+        SparkTabBar(tab) { tab = it }
         Box(Modifier.weight(1f)) {
             when (tab) {
-                1 -> ForgeScreen(
-                    host = ForgeConfig.host(context),
-                    token = ForgeConfig.token(context),
-                    onSaveConfig = { host, token -> ForgeConfig.save(context, host, token) }
-                )
-                2 -> CommandScreen(
+                1 -> CommandScreen(
                     host = ForgeConfig.host(context),
                     token = ForgeConfig.token(context),
                     onSaveConfig = { host, token -> ForgeConfig.save(context, host, token) }
@@ -113,7 +108,7 @@ private fun SparkPulseRoot() {
 }
 
 @Composable
-private fun ForgeTabBar(current: Int, onSelect: (Int) -> Unit) {
+private fun SparkTabBar(current: Int, onSelect: (Int) -> Unit) {
     Row(
         modifier = Modifier.fillMaxWidth()
             .padding(horizontal = 14.dp, vertical = 10.dp)
@@ -122,7 +117,7 @@ private fun ForgeTabBar(current: Int, onSelect: (Int) -> Unit) {
             .padding(5.dp),
         horizontalArrangement = Arrangement.spacedBy(5.dp)
     ) {
-        listOf("📊 PULSE", "⚡ FORGE", "⌘ COMMAND").forEachIndexed { index, label ->
+        listOf("📊 PULSE", "⌘ COMMAND").forEachIndexed { index, label ->
             AccentPill(
                 text = label,
                 selected = current == index,
