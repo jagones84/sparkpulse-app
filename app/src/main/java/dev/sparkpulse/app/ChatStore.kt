@@ -4,8 +4,12 @@ import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** One chat exchange line (role is "user" or "assistant"). */
-data class ChatLine(val role: String, val text: String)
+/**
+ * One chat exchange line. Assistant lines keep the model's reasoning apart
+ * from the final answer ([reasoning] vs [text]) so the UI can show the
+ * thinking collapsed, like any serious chat client.
+ */
+data class ChatLine(val role: String, val text: String, val reasoning: String = "")
 
 /** A named, persisted conversation with one local model. */
 data class ChatSession(
@@ -16,8 +20,11 @@ data class ChatSession(
     val promptTokens: Int? = null
 )
 
-/** Result of one inference round-trip: reply text + context size used. */
-data class ChatResult(val text: String, val promptTokens: Int?)
+/** Result of one inference round-trip: answer + reasoning + context size. */
+data class ChatResult(val text: String, val reasoning: String = "", val promptTokens: Int? = null)
+
+/** One streamed chunk, split into answer delta and reasoning delta. */
+data class StreamDelta(val content: String, val reasoning: String)
 
 /** Parsers for the router's OpenAI-shaped replies (full and streamed). */
 object ChatParser {
@@ -26,19 +33,17 @@ object ChatParser {
         root.optString("error").takeIf { it.isNotBlank() }?.let { throw IllegalStateException(it) }
         val message = root.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message")
             ?: throw IllegalStateException("Risposta senza choices")
-        val content = message.optString("content").takeIf { it.isNotBlank() }
-        // Reasoning models may spend the whole budget in reasoning_content.
-        val text = content ?: message.optString("reasoning_content").takeIf { it.isNotBlank() }
-            ?: throw IllegalStateException("Risposta vuota dal modello")
-        return ChatResult(text, parseUsage(root))
+        val content = message.optString("content")
+        val reasoning = message.optString("reasoning_content")
+        if (content.isBlank() && reasoning.isBlank()) throw IllegalStateException("Risposta vuota dal modello")
+        return ChatResult(content, reasoning, parseUsage(root))
     }
 
-    /** Incremental text from one streamed chunk ("" when the chunk has none). */
-    fun parseDelta(json: String): String {
+    /** Split one streamed chunk into its content and reasoning deltas. */
+    fun parseDelta(json: String): StreamDelta {
         val delta = JSONObject(json).optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("delta")
-            ?: return ""
-        return delta.optString("content").takeIf { it.isNotBlank() }
-            ?: delta.optString("reasoning_content")
+            ?: return StreamDelta("", "")
+        return StreamDelta(delta.optString("content"), delta.optString("reasoning_content"))
     }
 
     /** prompt_tokens from any chunk that carries usage, else null. */
@@ -63,7 +68,7 @@ object ChatStore {
             val linesArr = o.optJSONArray("lines") ?: JSONArray()
             val lines = (0 until linesArr.length()).mapNotNull { j ->
                 val l = linesArr.optJSONObject(j) ?: return@mapNotNull null
-                ChatLine(l.optString("role"), l.optString("text"))
+                ChatLine(l.optString("role"), l.optString("text"), l.optString("reasoning"))
             }
             ChatSession(
                 id = o.optLong("id"),
@@ -81,7 +86,9 @@ object ChatStore {
         val arr = JSONArray()
         sessions.forEach { s ->
             val linesArr = JSONArray()
-            s.lines.forEach { l -> linesArr.put(JSONObject().put("role", l.role).put("text", l.text)) }
+            s.lines.forEach { l ->
+                linesArr.put(JSONObject().put("role", l.role).put("text", l.text).put("reasoning", l.reasoning))
+            }
             arr.put(
                 JSONObject()
                     .put("id", s.id)

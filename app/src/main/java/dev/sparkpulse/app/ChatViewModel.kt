@@ -109,18 +109,25 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
             var finalTokens: Int? = null
             runCatching {
                 withContext(Dispatchers.IO) {
-                    repository.chatStream(host, alias, history) { accumulated, tokens ->
+                    repository.chatStream(host, alias, history) { content, reasoning, tokens ->
                         if (tokens != null) finalTokens = tokens
                         updateById(sid) { s ->
                             val ls = s.lines.toMutableList()
                             val idx = ls.indexOfLast { it.role == "assistant" }
-                            if (idx >= 0) ls[idx] = ChatLine("assistant", accumulated)
+                            if (idx >= 0) ls[idx] = ChatLine("assistant", content, reasoning)
                             s.copy(lines = ls)
                         }
                     }
                 }
             }.onSuccess { result ->
-                updateById(sid) { it.copy(promptTokens = result.promptTokens ?: finalTokens) }
+                updateById(sid) { s ->
+                    val ls = s.lines.toMutableList()
+                    val idx = ls.indexOfLast { it.role == "assistant" }
+                    if (idx >= 0 && ls[idx].text.isEmpty() && result.text.isNotEmpty()) {
+                        ls[idx] = ChatLine("assistant", result.text, result.reasoning)
+                    }
+                    s.copy(lines = ls, promptTokens = result.promptTokens ?: finalTokens)
+                }
             }.onFailure { e ->
                 if (!stoppedByUser) error = "Errore: ${e.message}"
             }

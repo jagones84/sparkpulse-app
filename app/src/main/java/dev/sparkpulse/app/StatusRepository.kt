@@ -28,67 +28,6 @@ class StatusRepository {
         TelemetryParser.parseModels(it)
     }
 
-    @Volatile
-    private var activeChatConnection: HttpURLConnection? = null
-
-    /** Cut the in-flight chat stream (STOP): disconnecting ends the read. */
-    fun cancelActiveChat() {
-        activeChatConnection?.disconnect()
-    }
-
-    /**
-     * Streaming inference on a local model: POST /api/chat/stream on the
-     * SparkPulse server, which pipes the router's SSE through. [onDelta]
-     * receives the accumulated reply text and the latest prompt-token count
-     * whenever either changes. Returns the final text + context size.
-     */
-    fun chatStream(
-        host: String,
-        alias: String,
-        history: List<ChatLine>,
-        onDelta: (String, Int?) -> Unit
-    ): ChatResult {
-        val messages = org.json.JSONArray()
-        history.forEach { line ->
-            messages.put(JSONObject().put("role", line.role).put("content", line.text))
-        }
-        val payload = JSONObject().put("model", alias).put("messages", messages).toString()
-        val normalizedHost = host.trim().removePrefix("http://").removePrefix("https://").trimEnd('/')
-        require(normalizedHost.isNotBlank()) { "Host is empty" }
-        val connection = URL("http://$normalizedHost:8787/api/chat/stream").openConnection() as HttpURLConnection
-        activeChatConnection = connection
-        return try {
-            connection.connectTimeout = 10_000
-            connection.readTimeout = 600_000
-            connection.requestMethod = "POST"
-            connection.doOutput = true
-            connection.setRequestProperty("Content-Type", "application/json; charset=utf-8")
-            connection.outputStream.bufferedWriter().use { it.write(payload) }
-            if (connection.responseCode !in 200..299) error("HTTP ${connection.responseCode}")
-            val accumulated = StringBuilder()
-            var promptTokens: Int? = null
-            connection.inputStream.bufferedReader().forEachLine { line ->
-                if (!line.startsWith("data:")) return@forEachLine
-                val data = line.removePrefix("data:").trim()
-                if (data == "[DONE]") return@forEachLine
-                runCatching { JSONObject(data) }.getOrNull()?.let { chunk ->
-                    ChatParser.parseUsage(chunk)?.let { promptTokens = it }
-                    val delta = ChatParser.parseDelta(data)
-                    if (delta.isNotEmpty()) {
-                        accumulated.append(delta)
-                        onDelta(accumulated.toString(), promptTokens)
-                    }
-                }
-            }
-            if (accumulated.isEmpty()) throw IllegalStateException("Risposta vuota dal modello")
-            ChatResult(accumulated.toString(), promptTokens)
-        } finally {
-            if (activeChatConnection === connection) activeChatConnection = null
-            connection.disconnect()
-        }
-    }
-
-
     fun switchModel(host: String, alias: String) {
         require(alias.isNotBlank()) { "Model alias is empty" }
         val payload = JSONObject().put("action", "switch_model").put("model", alias).toString()
@@ -118,6 +57,69 @@ class StatusRepository {
             if (connection.responseCode !in 200..299) error("HTTP ${connection.responseCode}")
             parse(connection.inputStream.bufferedReader().use { it.readText() })
         } finally {
+            connection.disconnect()
+        }
+    }
+
+    @Volatile
+    private var activeChatConnection: HttpURLConnection? = null
+
+    /** Cut the in-flight chat stream (STOP): disconnecting ends the read. */
+    fun cancelActiveChat() {
+        activeChatConnection?.disconnect()
+    }
+
+    /**
+     * Streaming inference on a local model: POST /api/chat/stream on the
+     * SparkPulse server, which pipes the router's SSE through. [onDelta]
+     * receives the accumulated answer, the accumulated reasoning and the
+     * latest prompt-token count whenever any of them changes. Returns the
+     * final answer + reasoning + context size.
+     */
+    fun chatStream(
+        host: String,
+        alias: String,
+        history: List<ChatLine>,
+        onDelta: (String, String, Int?) -> Unit
+    ): ChatResult {
+        val messages = org.json.JSONArray()
+        history.forEach { line ->
+            messages.put(JSONObject().put("role", line.role).put("content", line.text))
+        }
+        val payload = JSONObject().put("model", alias).put("messages", messages).toString()
+        val normalizedHost = host.trim().removePrefix("http://").removePrefix("https://").trimEnd('/')
+        require(normalizedHost.isNotBlank()) { "Host is empty" }
+        val connection = URL("http://$normalizedHost:8787/api/chat/stream").openConnection() as HttpURLConnection
+        activeChatConnection = connection
+        return try {
+            connection.connectTimeout = 10_000
+            connection.readTimeout = 600_000
+            connection.requestMethod = "POST"
+            connection.doOutput = true
+            connection.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            connection.outputStream.bufferedWriter().use { it.write(payload) }
+            if (connection.responseCode !in 200..299) error("HTTP ${connection.responseCode}")
+            val contentAcc = StringBuilder()
+            val reasoningAcc = StringBuilder()
+            var promptTokens: Int? = null
+            connection.inputStream.bufferedReader().forEachLine { line ->
+                if (!line.startsWith("data:")) return@forEachLine
+                val data = line.removePrefix("data:").trim()
+                if (data == "[DONE]") return@forEachLine
+                runCatching { JSONObject(data) }.getOrNull()?.let { chunk ->
+                    ChatParser.parseUsage(chunk)?.let { promptTokens = it }
+                    val delta = ChatParser.parseDelta(data)
+                    if (delta.content.isNotEmpty() || delta.reasoning.isNotEmpty()) {
+                        contentAcc.append(delta.content)
+                        reasoningAcc.append(delta.reasoning)
+                        onDelta(contentAcc.toString(), reasoningAcc.toString(), promptTokens)
+                    }
+                }
+            }
+            if (contentAcc.isEmpty() && reasoningAcc.isEmpty()) throw IllegalStateException("Risposta vuota dal modello")
+            ChatResult(contentAcc.toString(), reasoningAcc.toString(), promptTokens)
+        } finally {
+            if (activeChatConnection === connection) activeChatConnection = null
             connection.disconnect()
         }
     }
