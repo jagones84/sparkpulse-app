@@ -46,7 +46,7 @@ internal val ForgeAccent = Color(0xFF8B7BF0)     // brand accent     (--accent)
 internal val ForgeYou = Color(0xFF8FB6FF)        // user accent      (--you)
 
 // Short `F*` aliases for the tokens above (moved here from the removed
-// ForgeScreen.kt, which used to host them; CommandScreen still uses them).
+// the removed ForgeScreen.kt, which used to host them).
 internal val FInk = ForgeInk
 internal val FPanel = ForgePanel
 internal val FPanelRaised = ForgePanelRaised

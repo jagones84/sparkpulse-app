@@ -28,12 +28,11 @@ data class DashboardState(
 )
 
 /**
- * Default DGX Spark host: its Tailscale address on the private tailnet, so a
- * phone on the tailnet reaches both the dashboard (`:8787`) and SparkForge
- * (`:8790`) without port-forwarding. Never `127.0.0.1` (that would only work on
- * the DGX itself). Overridable at runtime from the FORGE settings panel.
+ * No built-in default host: the server address is user data. It is entered
+ * once in the dashboard, persisted on the device (PulseConfig) and never
+ * compiled into the app — nothing personal is hardcoded.
  */
-const val DEFAULT_HOST = "100.64.0.1"
+const val DEFAULT_HOST = ""
 
 // Number of consecutive failed polls before the UI marks the link OFFLINE.
 // A single transient failure only shows RETRY and keeps the last good data.
@@ -174,7 +173,7 @@ class StatusViewModel(
 
 private object DemoStatus {
     val snapshot = StatusSnapshot(
-        host = "dgx-spark · demo",
+        host = "demo",
         gpu = GpuStatus(utilization = 47.0, temperatureC = 52.0, powerW = 68.0, totalPowerW = 120.0),
         memory = MemoryStatus(unifiedUsedGb = 74.2, unifiedTotalGb = 128.0, ramUsedGb = 69.1, ramTotalGb = 128.0, vramUsedGb = 42.8),
         model = ModelStatus(loaded = true, name = "qwen-local-32b", vramGb = 42.8, pid = 62124),

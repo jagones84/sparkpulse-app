@@ -1,5 +1,3 @@
-import java.util.Properties
-
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -13,17 +11,8 @@ android {
         applicationId = "dev.sparkpulse.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 45
-        versionName = "1.6.37"
-
-        // Build default token from a gitignored properties file; the secret
-        // never lands in the repository (runtime override lives in SharedPreferences).
-        val forgeProps = Properties().apply {
-            runCatching { load(rootProject.file("local.forge.properties").inputStream()) }
-        }
-        val forgeToken = (forgeProps.getProperty("forgeToken") ?: "")
-            .replace("\\", "\\\\").replace("\"", "\\\"")
-        buildConfigField("String", "FORGE_TOKEN", "\"$forgeToken\"")
+        versionCode = 46
+        versionName = "1.7.0"
     }
 
     buildTypes {

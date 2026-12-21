@@ -33,6 +33,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -88,20 +89,32 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+/** On-device persistence for the one piece of user data the app needs:
+ *  the SparkPulse server host. Nothing personal is compiled into the app. */
+object PulseConfig {
+    private const val PREFS = "sparkpulse"
+    private const val KEY_HOST = "server_host"
+
+    fun host(context: android.content.Context): String? =
+        context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
+            .getString(KEY_HOST, null)?.takeIf { it.isNotBlank() }
+
+    fun save(context: android.content.Context, host: String) {
+        context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
+            .edit().putString(KEY_HOST, host.trim()).apply()
+    }
+}
+
 @Composable
 private fun SparkPulseRoot() {
-    val context = LocalContext.current
+    val dashModel: StatusViewModel = viewModel()
     var tab by rememberSaveable { mutableStateOf(0) }
     Column(Modifier.fillMaxSize()) {
         SparkTabBar(tab) { tab = it }
         Box(Modifier.weight(1f)) {
             when (tab) {
-                1 -> CommandScreen(
-                    host = ForgeConfig.host(context),
-                    token = ForgeConfig.token(context),
-                    onSaveConfig = { host, token -> ForgeConfig.save(context, host, token) }
-                )
-                else -> SparkPulseDashboard()
+                1 -> ChatScreen(host = dashModel.state.value.host)
+                else -> SparkPulseDashboard(dashModel)
             }
         }
     }
@@ -117,7 +130,7 @@ private fun SparkTabBar(current: Int, onSelect: (Int) -> Unit) {
             .padding(5.dp),
         horizontalArrangement = Arrangement.spacedBy(5.dp)
     ) {
-        listOf("📊 PULSE", "⌘ COMMAND").forEachIndexed { index, label ->
+        listOf("📊 PULSE", "💬 CHAT").forEachIndexed { index, label ->
             AccentPill(
                 text = label,
                 selected = current == index,
@@ -129,7 +142,11 @@ private fun SparkTabBar(current: Int, onSelect: (Int) -> Unit) {
 }
 @Composable
 private fun SparkPulseDashboard(model: StatusViewModel = viewModel()) {
+    val context = LocalContext.current
     val state = model.state.value
+    LaunchedEffect(Unit) {
+        PulseConfig.host(context)?.let { saved -> if (saved != state.host) model.setHost(saved) }
+    }
     var hostInput by remember(state.host) { mutableStateOf(state.host) }
     var modelToConfirm by remember { mutableStateOf<ModelOption?>(null) }
     LazyColumn(
@@ -266,7 +283,7 @@ private fun SparkPulseDashboard(model: StatusViewModel = viewModel()) {
                     keyboardActions = KeyboardActions(onDone = { model.setHost(hostInput) })
                 )
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Button(onClick = { model.setHost(hostInput) }, modifier = Modifier.weight(1f)) { Text("SALVA HOST") }
+                    Button(onClick = { model.setHost(hostInput); PulseConfig.save(context, hostInput) }, modifier = Modifier.weight(1f)) { Text("SALVA HOST") }
                     Button(
                         onClick = model::toggleDemoMode,
                         modifier = Modifier.weight(1f),

@@ -28,6 +28,35 @@ class StatusRepository {
         TelemetryParser.parseModels(it)
     }
 
+    /**
+     * Inference on a local model: POST /api/chat on the SparkPulse server,
+     * which proxies to the local router. Long read timeout — a cold model
+     * can take minutes to load before the first token.
+     */
+    fun chat(host: String, alias: String, history: List<ChatLine>): String {
+        val messages = org.json.JSONArray()
+        history.forEach { line ->
+            messages.put(JSONObject().put("role", line.role).put("content", line.text))
+        }
+        val payload = JSONObject().put("model", alias).put("messages", messages).toString()
+        val normalizedHost = host.trim().removePrefix("http://").removePrefix("https://").trimEnd('/')
+        require(normalizedHost.isNotBlank()) { "Host is empty" }
+        val connection = URL("http://$normalizedHost:8787/api/chat").openConnection() as HttpURLConnection
+        return try {
+            connection.connectTimeout = 10_000
+            connection.readTimeout = 600_000
+            connection.requestMethod = "POST"
+            connection.doOutput = true
+            connection.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            connection.outputStream.bufferedWriter().use { it.write(payload) }
+            if (connection.responseCode !in 200..299) error("HTTP ${connection.responseCode}")
+            ChatParser.parseReply(connection.inputStream.bufferedReader().use { it.readText() })
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+
     fun switchModel(host: String, alias: String) {
         require(alias.isNotBlank()) { "Model alias is empty" }
         val payload = JSONObject().put("action", "switch_model").put("model", alias).toString()
