@@ -102,12 +102,14 @@ class StatusRepository {
             val contentAcc = StringBuilder()
             val reasoningAcc = StringBuilder()
             var promptTokens: Int? = null
+            var completionTokens: Int? = null
             connection.inputStream.bufferedReader().forEachLine { line ->
                 if (!line.startsWith("data:")) return@forEachLine
                 val data = line.removePrefix("data:").trim()
                 if (data == "[DONE]") return@forEachLine
                 runCatching { JSONObject(data) }.getOrNull()?.let { chunk ->
                     ChatParser.parseUsage(chunk)?.let { promptTokens = it }
+                    ChatParser.parseCompletion(chunk)?.let { completionTokens = it }
                     val delta = ChatParser.parseDelta(data)
                     if (delta.content.isNotEmpty() || delta.reasoning.isNotEmpty()) {
                         contentAcc.append(delta.content)
@@ -117,7 +119,7 @@ class StatusRepository {
                 }
             }
             if (contentAcc.isEmpty() && reasoningAcc.isEmpty()) throw IllegalStateException("Risposta vuota dal modello")
-            ChatResult(contentAcc.toString(), reasoningAcc.toString(), promptTokens)
+            ChatResult(contentAcc.toString(), reasoningAcc.toString(), promptTokens, completionTokens)
         } finally {
             if (activeChatConnection === connection) activeChatConnection = null
             connection.disconnect()
