@@ -355,12 +355,30 @@ private fun SparkPulseDashboard(model: StatusViewModel = viewModel()) {
             SectionCard(title = "VRAM · PROCESSI GPU", trailing = state.snapshot.memory.vramUsedGb?.let { "${it.oneDecimal()} GB" } ?: "") {
                 if (state.snapshot.gpuProcesses.isEmpty()) {
                     Text("Nessun processo sta usando VRAM", color = TextMuted, fontSize = 13.sp)
-                } else state.snapshot.gpuProcesses.forEach { gp ->
+                } else {
+                    state.snapshot.gpuProcesses.forEach { gp ->
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
                         Text(gp.name ?: "processo", color = TextMain, fontSize = 13.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text("PID ${gp.pid ?: "—"}", color = TextMuted, fontSize = 11.sp, modifier = Modifier.padding(end = 10.dp))
                         Text(gp.vramMib?.let { if (it >= 1024) "${(it / 1024.0).oneDecimal()} GB" else "${it.toInt()} MB" } ?: "—",
                             color = Amber, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                    }
+                    val sumMib = state.snapshot.gpuProcesses.sumOf { it.vramMib ?: 0.0 }
+                    Spacer(Modifier.height(8.dp))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Somma processi compute", color = TextMuted, fontSize = 12.sp)
+                        Text(if (sumMib >= 1024) "${(sumMib / 1024.0).oneDecimal()} GB" else "${sumMib.toInt()} MB", color = TextMain, fontSize = 12.sp)
+                    }
+                    Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("TOTALE VRAM ATTRIBUITA", color = TextMain, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        Text(state.snapshot.memory.vramUsedGb?.let { "${it.oneDecimal()} GB" } ?: "—", color = Amber, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    }
+                    if (state.snapshot.gpuGraphicsProcesses.isNotEmpty()) {
+                        Text(
+                            "Non attribuita: ${state.snapshot.gpuGraphicsProcesses.joinToString(", ") { it.name ?: "?" }} — processi grafici/desktop sulla stessa memoria unificata; su GB10 il driver non espone un conteggio separato (totale FB = N/A), la loro quota è dentro MEMORIA UNIFICATA.",
+                            color = TextMuted, fontSize = 10.sp, modifier = Modifier.padding(top = 8.dp)
+                        )
                     }
                 }
             }
@@ -368,7 +386,7 @@ private fun SparkPulseDashboard(model: StatusViewModel = viewModel()) {
         item {
             SectionCard(title = "TOP PROCESSI", trailing = "${state.snapshot.topProcesses.size} / 10") {
                 Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    listOf("CPU", "MEM", "NOME", "PID").forEach { key ->
+                    listOf("CPU", "MEM", "VRAM", "NOME", "PID").forEach { key ->
                         val active = procSortKey == key
                         Text(
                             text = key + if (active) (if (procSortAsc) " ↑" else " ↓") else "",
@@ -384,6 +402,7 @@ private fun SparkPulseDashboard(model: StatusViewModel = viewModel()) {
                 val sortedProcs = state.snapshot.topProcesses.let { list ->
                     val sorted = when (procSortKey) {
                         "MEM" -> list.sortedBy { it.rssMb ?: -1.0 }
+                        "VRAM" -> list.sortedBy { p -> state.snapshot.gpuProcesses.firstOrNull { it.pid == p.pid }?.vramMib ?: -1.0 }
                         "NOME" -> list.sortedBy { (it.name ?: "").lowercase() }
                         "PID" -> list.sortedBy { it.pid ?: -1L }
                         else -> list.sortedBy { it.cpuPercent ?: -1.0 }

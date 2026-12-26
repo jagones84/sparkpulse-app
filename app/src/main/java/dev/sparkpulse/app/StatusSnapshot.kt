@@ -12,6 +12,7 @@ data class StatusSnapshot(
     val model: ModelStatus = ModelStatus(),
     val topProcesses: List<GpuProcess> = emptyList(),
     val gpuProcesses: List<GpuAppProcess> = emptyList(),
+    val gpuGraphicsProcesses: List<GpuGraphicsProcess> = emptyList(),
     val uptimeSeconds: Long? = null,
     val cpu: CpuStatus = CpuStatus(),
     val network: IoRates = IoRates(),
@@ -64,6 +65,11 @@ data class GpuAppProcess(
     val name: String? = null,
     val cmdline: String? = null,
     val vramMib: Double? = null
+)
+
+data class GpuGraphicsProcess(
+    val pid: Long? = null,
+    val name: String? = null
 )
 
 data class MemoryStatus(
@@ -163,6 +169,7 @@ object StatusParser {
                 pid = model.optLongOrNull("pid")
             ),
             gpuProcesses = root.optJSONArray("gpu_processes").toGpuApps(),
+            gpuGraphicsProcesses = root.optJSONArray("gpu_graphics_processes").toGpuGraphics(),
             topProcesses = processes,
             uptimeSeconds = root.optLongOrNull("uptime_s")
         )
@@ -191,6 +198,16 @@ object StatusParser {
 
     private fun JSONObject.optBooleanOrNull(key: String): Boolean? =
         opt(key) as? Boolean
+
+    private fun JSONArray?.toGpuGraphics(): List<GpuGraphicsProcess> {
+        if (this == null) return emptyList()
+        val out = mutableListOf<GpuGraphicsProcess>()
+        for (i in 0 until length()) {
+            val o = optJSONObject(i) ?: continue
+            out += GpuGraphicsProcess(pid = o.optLongOrNull("pid"), name = o.optStringOrNull("name"))
+        }
+        return out
+    }
 
     private fun JSONArray?.toGpuApps(): List<GpuAppProcess> {
         if (this == null) return emptyList()
