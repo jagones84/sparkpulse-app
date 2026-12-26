@@ -186,10 +186,10 @@ private fun SparkPulseDashboard(model: StatusViewModel = viewModel()) {
                 MetricTile("CPU TEMP", state.snapshot.cpu.temperatureC?.let { "${it.toInt()}°" } ?: "—", Coral, Modifier.weight(1f))
                 MetricTile(
                     "CPU FREQ",
-                    state.snapshot.cpu.freqMhz?.let { "${(it / 1000.0).oneDecimal()} GHz" } ?: "—",
+                    state.snapshot.cpu.freqMhz?.let { (it / 1000.0).oneDecimal() } ?: "—",
                     Blue,
                     Modifier.weight(1f),
-                    state.snapshot.cpu.freqMaxMhz?.let { "max ${(it / 1000.0).oneDecimal()} GHz" }
+                    state.snapshot.cpu.freqMaxMhz?.let { "GHz · max ${(it / 1000.0).oneDecimal()}" }
                 )
             }
         }
@@ -432,15 +432,15 @@ private fun CpuHeatmap(perCore: List<Double>) {
                         else -> Mint
                     }
                     Box(
-                        Modifier.weight(1f).height(38.dp)
+                        Modifier.weight(1f).height(52.dp)
                             .background(cellColor.copy(alpha = 0.25f + frac * 0.65f), RoundedCornerShape(8.dp))
                             .border(BorderStroke(1.dp, Line), RoundedCornerShape(8.dp))
-                            .padding(4.dp),
+                            .padding(2.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("C${rowIndex * columns + colIndex}", color = TextMuted, fontSize = 8.sp, fontWeight = FontWeight.Bold)
-                            Text("${value.toInt()}%", color = TextMain, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            Text("C${rowIndex * columns + colIndex}", color = TextMain, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                            Text("${value.toInt()}%", color = TextMain, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
