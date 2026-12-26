@@ -63,7 +63,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-// JAG-97: palette dal tema condiviso (ForgeTheme.kt) — nessuna ridefinizione
+// palette dal tema condiviso (ForgeTheme.kt) — nessuna ridefinizione
 // locale, cosi' un cambio tema tocca un solo file.
 private val Ink = ForgeInk
 private val Panel = ForgePanel

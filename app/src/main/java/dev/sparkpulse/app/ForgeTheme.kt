@@ -25,7 +25,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
- * JAG-97: single source of truth for the "Dark Sparkforge" palette.
+ * single source of truth for the "Dark Sparkforge" palette.
  *
  * Every value maps 1:1 to a WebUI CSS variable, so the PC dashboard and the
  * phone mirror cannot drift apart. Screens IMPORT these tokens; no screen

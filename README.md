@@ -1,28 +1,53 @@
 # SparkPulse (Android)
 
-Monitor e client di inferenza per una **NVIDIA DGX Spark** sulla tua rete
-(Tailscale o LAN). App Android nativa (Kotlin/Compose), parla con il server
-compagno **sparkpulse-server** che gira sulla DGX.
+Native Android app (Kotlin / Jetpack Compose) to monitor and chat with a local
+**NVIDIA DGX Spark** from your phone, over your own network (Tailscale or LAN).
+Companion server: **sparkpulse-server**, which runs on the DGX itself.
 
-## Tab
+No account, no cloud, no telemetry of its own: the app only talks to the
+server address you enter.
 
-- **PULSE** — telemetria in tempo reale: GPU (utilizzo, temperatura,
-  potenza), memoria unificata/RAM, modello caricato, grafici ultimi 5 minuti,
-  top processi. Elenco modelli locali con stato e **switch modello**
-  (con conferma) via `GET /api/models` + `POST /api/commands`.
-- **CHAT** — inferenza sui modelli locali: scegli un modello tra quelli del
-  router (llama-swap, peer Basalt inclusi) e scrivigli; il server fa da proxy
-  (`POST /api/chat`) e il modello viene caricato su richiesta.
+## Features
 
-## Configurazione
+**PULSE — live telemetry** (parity with the NVIDIA Sync resource monitor)
 
-Nessun dato personale è compilato nell'app: niente IP hardcoded, niente
-token. Alla prima apertura inserisci nella tab PULSE l'host del server
-(es. l'IP Tailscale della DGX) e premi **SALVA HOST**: viene salvato solo
-sul dispositivo (SharedPreferences) e riusato a ogni avvio.
+- GPU utilisation / temperature / power, unified memory, swap
+- CPU utilisation with **per-core heatmap** (all 20 GB10 cores), CPU
+  temperature and frequency, load average
+- Charts for CPU, GPU, temperatures, power, memory, network RX/TX, disk R/W
+- **Time ranges 5 min / 15 min / 1 h / 6 h / 24 h** from one compact dropdown;
+  every chart is pinned to the selected window, peaks preserved (min–max
+  envelope, no smoothing)
+- Network / disk / system card, uptime, system info
+- Top-10 processes by CPU — tap a row for PID, PPID, user, CPU/RAM, RSS,
+  elapsed time and the **full command line**
+- Local model list with loaded state and model switching (with confirmation)
 
-Contratto col server: `http://<host>:8787` — vedi il README di
-`sparkpulse-server` per endpoint e schema.
+**CHAT** — inference on your local models through the server proxy
+(llama-swap router): multiple persisted sessions, streaming replies, stop /
+regenerate, markdown rendering, edit & resend, per-session drafts.
+
+## Screenshots
+
+| CPU heatmap | Time-range dropdown |
+|---|---|
+| ![CPU heatmap](docs/screenshots/cpu-heatmap.png) | ![Time ranges](docs/screenshots/time-range-dropdown.png) |
+
+| 24 h window | Process detail |
+|---|---|
+| ![24h telemetry](docs/screenshots/telemetry-24h.png) | ![Process detail](docs/screenshots/process-detail.png) |
+
+## Setup
+
+1. Install **sparkpulse-server** on the DGX (see its README) and note the
+   address the phone can reach (e.g. the DGX Tailscale IP).
+2. Install this app (build below, or the APK from GitHub Releases).
+3. First launch, PULSE tab: enter the server host, tap **SALVA HOST**.
+   It is stored only on the device (SharedPreferences) and reused on start.
+
+Server contract: `http://<host>:8787` — endpoints and schema are documented
+in the sparkpulse-server README. No personal data is compiled into the app:
+no hardcoded host, no tokens.
 
 ## Build
 
@@ -31,10 +56,16 @@ Contratto col server: `http://<host>:8787` — vedi il README di
 # APK: app/build/outputs/apk/debug/app-debug.apk
 ```
 
-## Storia (sintesi)
+Requires Android SDK (API 34+) and JDK 17. `local.properties` (SDK path) is
+gitignored and machine-local.
 
-v1.7.0 — rimossi i pannelli FORGE e COMMAND (dipendevano da un harness
-personale, SparkForge/longrun, e da un token compilato nell'APK): l'app è
-ora generica, dipende solo da sparkpulse-server. Aggiunta la tab CHAT per
-l'inferenza locale. In precedenza: pannello FILES, settings e telemetria
-storica (v1.5–1.6).
+## Architecture
+
+- `StatusRepository` / `StatusViewModel` — polling of `/status.json` and
+  `/api/history`, connection state (online / retry / offline)
+- `Telemetry.kt` — chart rendering (fixed window domain, min–max buckets)
+- `Chat*` — sessions, streaming, persistence (on-device only)
+
+## License
+
+AGPL-3.0 — see [LICENSE](LICENSE).
