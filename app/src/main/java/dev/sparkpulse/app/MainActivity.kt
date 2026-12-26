@@ -157,6 +157,8 @@ private fun SparkPulseDashboard(model: StatusViewModel = viewModel()) {
     var modelToConfirm by remember { mutableStateOf<ModelOption?>(null) }
     var rangeMenuOpen by remember { mutableStateOf(false) }
     var expandedPid by remember { mutableStateOf<Long?>(null) }
+    var procSortKey by rememberSaveable { mutableStateOf("CPU") }
+    var procSortAsc by rememberSaveable { mutableStateOf(false) }
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(horizontal = 18.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -177,7 +179,7 @@ private fun SparkPulseDashboard(model: StatusViewModel = viewModel()) {
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                 MetricTile("GPU UTIL", state.snapshot.gpu.utilization?.let { "${it.toInt()}%" } ?: "—", Mint, Modifier.weight(1f))
-                MetricTile("TEMP", state.snapshot.gpu.temperatureC?.let { "${it.toInt()}°" } ?: "—", Amber, Modifier.weight(1f))
+                MetricTile("TEMP", state.snapshot.gpu.temperatureC?.let { "${it.toInt()}°C" } ?: "—", Amber, Modifier.weight(1f))
                 MetricTile(
                     "GPU POWER",
                     state.snapshot.gpu.powerW?.let { "${it.toInt()}W" } ?: "—",
@@ -190,13 +192,13 @@ private fun SparkPulseDashboard(model: StatusViewModel = viewModel()) {
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                 MetricTile("CPU UTIL", state.snapshot.cpu.utilization?.let { "${it.toInt()}%" } ?: "—", Violet, Modifier.weight(1f))
-                MetricTile("CPU TEMP", state.snapshot.cpu.temperatureC?.let { "${it.toInt()}°" } ?: "—", Coral, Modifier.weight(1f))
+                MetricTile("CPU TEMP", state.snapshot.cpu.temperatureC?.let { "${it.toInt()}°C" } ?: "—", Coral, Modifier.weight(1f))
                 MetricTile(
                     "CPU FREQ",
-                    state.snapshot.cpu.freqMhz?.let { (it / 1000.0).oneDecimal() } ?: "—",
+                    state.snapshot.cpu.freqMhz?.let { "${(it / 1000.0).oneDecimal()} GHz" } ?: "—",
                     Blue,
                     Modifier.weight(1f),
-                    state.snapshot.cpu.freqMaxMhz?.let { "GHz · max ${(it / 1000.0).oneDecimal()}" }
+                    state.snapshot.cpu.freqMaxMhz?.let { "max ${(it / 1000.0).oneDecimal()} GHz" }
                 )
             }
         }
@@ -208,8 +210,12 @@ private fun SparkPulseDashboard(model: StatusViewModel = viewModel()) {
                     SmallStat("LOAD 1M", state.snapshot.cpu.load.getOrNull(0), null, "")
                     SmallStat("LOAD 5M", state.snapshot.cpu.load.getOrNull(1), null, "")
                     SmallStat("LOAD 15M", state.snapshot.cpu.load.getOrNull(2), null, "")
-                    SmallStat("GPU CLOCK", state.snapshot.gpu.clockMhz, null, "MHz")
+                    SmallStat("GPU CLOCK", state.snapshot.gpu.clockMhz?.toInt()?.toDouble(), null, "MHz")
                 }
+                Text(
+                    "Clock GPU quasi fisso su GB10 (driver): varia di pochi MHz, max ${state.snapshot.gpu.clockMaxMhz?.toInt() ?: "—"} MHz",
+                    color = TextMuted, fontSize = 10.sp, modifier = Modifier.padding(top = 8.dp)
+                )
             }
         }
         item {
@@ -329,10 +335,10 @@ private fun SparkPulseDashboard(model: StatusViewModel = viewModel()) {
         item {
             SectionCard(title = "SISTEMA · RETE · DISCO", trailing = state.snapshot.system.arch ?: "") {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    SmallStat("RETE RX", state.snapshot.network.rxBps?.div(1_000_000.0), null, "MB/s")
-                    SmallStat("RETE TX", state.snapshot.network.txBps?.div(1_000_000.0), null, "MB/s")
-                    SmallStat("DISCO R", state.snapshot.disk.readBps?.div(1_000_000.0), null, "MB/s")
-                    SmallStat("DISCO W", state.snapshot.disk.writeBps?.div(1_000_000.0), null, "MB/s")
+                    ratePair(state.snapshot.network.rxBps).let { SmallStat("RETE RX", it.first, null, it.second) }
+                    ratePair(state.snapshot.network.txBps).let { SmallStat("RETE TX", it.first, null, it.second) }
+                    ratePair(state.snapshot.disk.readBps).let { SmallStat("DISCO R", it.first, null, it.second) }
+                    ratePair(state.snapshot.disk.writeBps).let { SmallStat("DISCO W", it.first, null, it.second) }
                 }
                 Spacer(Modifier.height(10.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -346,10 +352,47 @@ private fun SparkPulseDashboard(model: StatusViewModel = viewModel()) {
             }
         }
         item {
+            SectionCard(title = "VRAM · PROCESSI GPU", trailing = state.snapshot.memory.vramUsedGb?.let { "${it.oneDecimal()} GB" } ?: "") {
+                if (state.snapshot.gpuProcesses.isEmpty()) {
+                    Text("Nessun processo sta usando VRAM", color = TextMuted, fontSize = 13.sp)
+                } else state.snapshot.gpuProcesses.forEach { gp ->
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
+                        Text(gp.name ?: "processo", color = TextMain, fontSize = 13.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("PID ${gp.pid ?: "—"}", color = TextMuted, fontSize = 11.sp, modifier = Modifier.padding(end = 10.dp))
+                        Text(gp.vramMib?.let { if (it >= 1024) "${(it / 1024.0).oneDecimal()} GB" else "${it.toInt()} MB" } ?: "—",
+                            color = Amber, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+        }
+        item {
             SectionCard(title = "TOP PROCESSI", trailing = "${state.snapshot.topProcesses.size} / 10") {
-                if (state.snapshot.topProcesses.isEmpty()) {
+                Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    listOf("CPU", "MEM", "NOME", "PID").forEach { key ->
+                        val active = procSortKey == key
+                        Text(
+                            text = key + if (active) (if (procSortAsc) " ↑" else " ↓") else "",
+                            color = if (active) Mint else TextMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                            modifier = Modifier.clickable {
+                                if (procSortKey == key) procSortAsc = !procSortAsc
+                                else { procSortKey = key; procSortAsc = key == "NOME" }
+                            }
+                        )
+                    }
+                    Text("tap = ordina · tap riga = dettagli", color = TextMuted, fontSize = 10.sp)
+                }
+                val sortedProcs = state.snapshot.topProcesses.let { list ->
+                    val sorted = when (procSortKey) {
+                        "MEM" -> list.sortedBy { it.rssMb ?: -1.0 }
+                        "NOME" -> list.sortedBy { (it.name ?: "").lowercase() }
+                        "PID" -> list.sortedBy { it.pid ?: -1L }
+                        else -> list.sortedBy { it.cpuPercent ?: -1.0 }
+                    }
+                    if (procSortAsc) sorted else sorted.reversed()
+                }
+                if (sortedProcs.isEmpty()) {
                     Text("Nessun processo", color = TextMuted, fontSize = 14.sp)
-                } else state.snapshot.topProcesses.forEachIndexed { index, process ->
+                } else sortedProcs.forEachIndexed { index, process ->
                     val expanded = expandedPid != null && expandedPid == process.pid
                     Column(
                         Modifier.fillMaxWidth()
@@ -366,7 +409,8 @@ private fun SparkPulseDashboard(model: StatusViewModel = viewModel()) {
                         if (expanded) {
                             Text(
                                 "PID ${process.pid ?: "—"} · PPID ${process.ppid ?: "—"} · USER ${process.user ?: "—"}\n" +
-                                    "CPU ${process.cpuPercent?.oneDecimal() ?: "—"}% · MEM ${process.memPercent?.oneDecimal() ?: "—"}% · RSS ${process.rssMb?.let { "${it.toInt()} MB" } ?: "—"} · ATTIVO DA ${process.elapsedSeconds?.let { formatElapsed(it) } ?: "—"}",
+                                    "CPU ${process.cpuPercent?.oneDecimal() ?: "—"}% · MEM ${process.memPercent?.oneDecimal() ?: "—"}% · RSS ${process.rssMb?.let { "${it.toInt()} MB" } ?: "—"} · ATTIVO DA ${process.elapsedSeconds?.let { formatElapsed(it) } ?: "—"}" +
+                                    (state.snapshot.gpuProcesses.firstOrNull { it.pid == process.pid }?.vramMib?.let { "\nVRAM GPU ${if (it >= 1024) "${(it / 1024.0).oneDecimal()} GB" else "${it.toInt()} MB"}" } ?: ""),
                                 color = TextMuted, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp)
                             )
                             Text(process.cmdline ?: process.name ?: "", color = TextMain, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
@@ -569,9 +613,10 @@ private fun formatElapsed(totalSeconds: Long): String = when {
 private fun MetricTile(label: String, value: String, accent: Color, modifier: Modifier = Modifier, detail: String? = null) {
     Column(
         modifier
+            .height(104.dp)
             .background(Panel, RoundedCornerShape(18.dp))
             .border(BorderStroke(1.dp, Line), RoundedCornerShape(18.dp))
-            .padding(horizontal = 12.dp, vertical = 16.dp)
+            .padding(horizontal = 12.dp, vertical = 12.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(6.dp).background(accent, CircleShape))
@@ -579,8 +624,8 @@ private fun MetricTile(label: String, value: String, accent: Color, modifier: Mo
                 letterSpacing = 0.6.sp, maxLines = 1, modifier = Modifier.padding(start = 6.dp))
         }
         Spacer(Modifier.height(8.dp))
-        Text(value, color = accent, fontSize = 25.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
-        if (detail != null) Text(detail, color = TextMuted, fontSize = 10.sp, maxLines = 1, softWrap = false)
+        Text(value, color = accent, fontSize = 21.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+        Text(detail ?: " ", color = TextMuted, fontSize = 10.sp, maxLines = 1, softWrap = false)
     }
 }
 
@@ -595,6 +640,12 @@ private fun SectionCard(title: String, trailing: String = "", content: @Composab
     }
 }
 
+private fun ratePair(bps: Double?): Pair<Double?, String> = when {
+    bps == null -> null to "MB/s"
+    bps < 100_000.0 -> (bps / 1_000.0) to "KB/s"
+    else -> (bps / 1_000_000.0) to "MB/s"
+}
+
 @Composable
 private fun SmallStat(label: String, used: Double?, total: Double?, unit: String = "GB") {
     Column {
@@ -603,6 +654,7 @@ private fun SmallStat(label: String, used: Double?, total: Double?, unit: String
             text = when {
                 used == null -> "—"
                 total != null -> "${used.oneDecimal()} / ${total.oneDecimal()}"
+                unit == "MHz" -> "${used.toInt()} $unit"
                 else -> "${used.oneDecimal()} $unit"
             },
             color = TextMain, fontSize = 12.sp, fontWeight = FontWeight.SemiBold

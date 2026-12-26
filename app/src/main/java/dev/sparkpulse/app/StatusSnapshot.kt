@@ -11,6 +11,7 @@ data class StatusSnapshot(
     val memory: MemoryStatus = MemoryStatus(),
     val model: ModelStatus = ModelStatus(),
     val topProcesses: List<GpuProcess> = emptyList(),
+    val gpuProcesses: List<GpuAppProcess> = emptyList(),
     val uptimeSeconds: Long? = null,
     val cpu: CpuStatus = CpuStatus(),
     val network: IoRates = IoRates(),
@@ -54,7 +55,15 @@ data class GpuStatus(
     val powerW: Double? = null,
     val totalPowerW: Double? = null,
     val clockMhz: Double? = null,
-    val memClockMhz: Double? = null
+    val memClockMhz: Double? = null,
+    val clockMaxMhz: Double? = null
+)
+
+data class GpuAppProcess(
+    val pid: Long? = null,
+    val name: String? = null,
+    val cmdline: String? = null,
+    val vramMib: Double? = null
 )
 
 data class MemoryStatus(
@@ -135,7 +144,8 @@ object StatusParser {
                 powerW = gpu.optDoubleOrNull("power_w"),
                 totalPowerW = gpu.optDoubleOrNull("total_w"),
                 clockMhz = gpu.optDoubleOrNull("clock_mhz"),
-                memClockMhz = gpu.optDoubleOrNull("mem_clock_mhz")
+                memClockMhz = gpu.optDoubleOrNull("mem_clock_mhz"),
+                clockMaxMhz = gpu.optDoubleOrNull("clock_max_mhz")
             ),
             memory = MemoryStatus(
                 unifiedUsedGb = memory.optDoubleOrNull("unified_used_gb"),
@@ -152,6 +162,7 @@ object StatusParser {
                 vramGb = model.optDoubleOrNull("vram_gb"),
                 pid = model.optLongOrNull("pid")
             ),
+            gpuProcesses = root.optJSONArray("gpu_processes").toGpuApps(),
             topProcesses = processes,
             uptimeSeconds = root.optLongOrNull("uptime_s")
         )
@@ -180,6 +191,22 @@ object StatusParser {
 
     private fun JSONObject.optBooleanOrNull(key: String): Boolean? =
         opt(key) as? Boolean
+
+    private fun JSONArray?.toGpuApps(): List<GpuAppProcess> {
+        if (this == null) return emptyList()
+        val out = mutableListOf<GpuAppProcess>()
+        for (i in 0 until length()) {
+            val o = optJSONObject(i) ?: continue
+            val rawName = o.optStringOrNull("name")
+            out += GpuAppProcess(
+                pid = o.optLongOrNull("pid"),
+                name = rawName?.substringAfterLast('/'),
+                cmdline = o.optStringOrNull("cmdline"),
+                vramMib = o.optDoubleOrNull("vram_mib")
+            )
+        }
+        return out
+    }
 
     private fun JSONArray?.toProcesses(): List<GpuProcess> {
         if (this == null) return emptyList()
