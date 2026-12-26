@@ -22,6 +22,7 @@ data class DashboardState(
     val consecutiveFailures: Int = 0,
     val pollIntervalMillis: Long = 2_000L,
     val history: List<TelemetryPoint> = emptyList(),
+    val windowSeconds: Long = 300L,
     val models: List<ModelOption> = emptyList(),
     val modelCommandMessage: String? = null,
     val modelCommandInProgress: Boolean = false
@@ -131,6 +132,12 @@ class StatusViewModel(
         if (state.value.demoMode) dismissModelMessage() else refreshModels()
     }
 
+    fun setWindowSeconds(windowSeconds: Long) {
+        if (state.value.windowSeconds == windowSeconds) return
+        state.value = state.value.copy(windowSeconds = windowSeconds, history = emptyList())
+        refreshNow()
+    }
+
     fun refreshNow() {
         viewModelScope.launch { refresh() }
     }
@@ -148,7 +155,7 @@ class StatusViewModel(
                 consecutiveFailures = 0
             )
             viewModelScope.launch {
-                runCatching { withContext(Dispatchers.IO) { repository.fetchHistory(current.host) } }
+                runCatching { withContext(Dispatchers.IO) { repository.fetchHistory(current.host, current.windowSeconds) } }
                     .onSuccess { history ->
                         if (state.value.host == current.host && !state.value.demoMode) {
                             state.value = state.value.copy(history = history)
@@ -174,6 +181,14 @@ class StatusViewModel(
 private object DemoStatus {
     val snapshot = StatusSnapshot(
         host = "demo",
+        cpu = CpuStatus(
+            utilization = 38.0,
+            perCore = listOf(72.0, 65.0, 40.0, 22.0, 90.0, 55.0, 31.0, 18.0, 47.0, 60.0, 25.0, 12.0, 80.0, 44.0, 36.0, 20.0, 58.0, 29.0, 15.0, 8.0),
+            count = 20, freqMhz = 2800.0, freqMaxMhz = 3354.0, temperatureC = 57.0, load = listOf(4.2, 3.8, 3.1)
+        ),
+        network = IoRates(rxBps = 1_200_000.0, txBps = 340_000.0),
+        disk = DiskStatus(usedGb = 1840.0, totalGb = 4096.0, readBps = 52_000_000.0, writeBps = 8_000_000.0),
+        system = SystemInfo(os = "Linux demo", arch = "aarch64", cpuName = "GB10 Grace (20-core ARM)"),
         gpu = GpuStatus(utilization = 47.0, temperatureC = 52.0, powerW = 68.0, totalPowerW = 120.0),
         memory = MemoryStatus(unifiedUsedGb = 74.2, unifiedTotalGb = 128.0, ramUsedGb = 69.1, ramTotalGb = 128.0, vramUsedGb = 42.8),
         model = ModelStatus(loaded = true, name = "qwen-local-32b", vramGb = 42.8, pid = 62124),

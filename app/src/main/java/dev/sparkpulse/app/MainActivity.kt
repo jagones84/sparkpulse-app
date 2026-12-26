@@ -181,6 +181,31 @@ private fun SparkPulseDashboard(model: StatusViewModel = viewModel()) {
             }
         }
         item {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                MetricTile("CPU UTIL", state.snapshot.cpu.utilization?.let { "${it.toInt()}%" } ?: "—", Violet, Modifier.weight(1f))
+                MetricTile("CPU TEMP", state.snapshot.cpu.temperatureC?.let { "${it.toInt()}°" } ?: "—", Coral, Modifier.weight(1f))
+                MetricTile(
+                    "CPU FREQ",
+                    state.snapshot.cpu.freqMhz?.let { "${(it / 1000.0).oneDecimal()} GHz" } ?: "—",
+                    Blue,
+                    Modifier.weight(1f),
+                    state.snapshot.cpu.freqMaxMhz?.let { "max ${(it / 1000.0).oneDecimal()} GHz" }
+                )
+            }
+        }
+        item {
+            SectionCard(title = "CPU · HEATMAP CORE", trailing = state.snapshot.cpu.count?.let { "$it CORE" } ?: "") {
+                CpuHeatmap(state.snapshot.cpu.perCore)
+                Spacer(Modifier.height(10.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    SmallStat("LOAD 1M", state.snapshot.cpu.load.getOrNull(0), null, "")
+                    SmallStat("LOAD 5M", state.snapshot.cpu.load.getOrNull(1), null, "")
+                    SmallStat("LOAD 15M", state.snapshot.cpu.load.getOrNull(2), null, "")
+                    SmallStat("GPU CLOCK", state.snapshot.gpu.clockMhz, null, "MHz")
+                }
+            }
+        }
+        item {
             SectionCard(title = "MEMORIA UNIFICATA", trailing = state.snapshot.memory.unifiedUsedGb?.let { used ->
                 state.snapshot.memory.unifiedTotalGb?.let { total -> "${used.oneDecimal()} / ${total.oneDecimal()} GB" }
             } ?: "DATI NON DISPONIBILI") {
@@ -248,16 +273,65 @@ private fun SparkPulseDashboard(model: StatusViewModel = viewModel()) {
             }
         }
         item {
-            SectionCard(title = "TELEMETRIA · ULTIMI 5 MIN") {
+            SectionCard(title = "TELEMETRIA", trailing = when (state.windowSeconds) {
+                300L -> "ULTIMI 5 MIN"; 900L -> "ULTIMI 15 MIN"; 3600L -> "ULTIMA 1 H"
+                21600L -> "ULTIME 6 H"; else -> "ULTIME 24 H"
+            }) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(300L to "5m", 900L to "15m", 3600L to "1h", 21600L to "6h", 86400L to "24h").forEach { (secs, label) ->
+                        Button(
+                            onClick = { model.setWindowSeconds(secs) },
+                            modifier = Modifier.weight(1f),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = if (state.windowSeconds == secs) Mint else PanelRaised,
+                                contentColor = if (state.windowSeconds == secs) Ink else TextMain
+                            )
+                        ) { Text(label, fontSize = 12.sp) }
+                    }
+                }
+                Spacer(Modifier.height(14.dp))
+                TelemetryChart("CPU UTIL", state.history, { it.cpuUtilization }, "%", Violet, 100.0)
+                Spacer(Modifier.height(12.dp))
                 TelemetryChart("GPU UTIL", state.history, { it.gpuUtilization }, "%", Mint, 100.0)
                 Spacer(Modifier.height(12.dp))
                 TelemetryChart("GPU TEMP", state.history, { it.gpuTemperatureC }, "°C", Amber, null)
                 Spacer(Modifier.height(12.dp))
+                TelemetryChart("CPU TEMP", state.history, { it.cpuTemperatureC }, "°C", Coral, null)
+                Spacer(Modifier.height(12.dp))
+                TelemetryChart("GPU POWER", state.history, { it.gpuPowerW }, "W", Blue, null)
+                Spacer(Modifier.height(12.dp))
                 TelemetryChart("UMA USATA", state.history, { it.unifiedUsedGb }, "GB", Blue, null)
+                Spacer(Modifier.height(12.dp))
+                TelemetryChart("RETE RX", state.history, { it.netRxBps?.div(1_000_000.0) }, "MB/s", Mint, null)
+                Spacer(Modifier.height(12.dp))
+                TelemetryChart("RETE TX", state.history, { it.netTxBps?.div(1_000_000.0) }, "MB/s", Amber, null)
+                Spacer(Modifier.height(12.dp))
+                TelemetryChart("DISCO READ", state.history, { it.diskReadBps?.div(1_000_000.0) }, "MB/s", Violet, null)
+                Spacer(Modifier.height(12.dp))
+                TelemetryChart("DISCO WRITE", state.history, { it.diskWriteBps?.div(1_000_000.0) }, "MB/s", Coral, null)
             }
         }
         item {
-            SectionCard(title = "TOP PROCESSI", trailing = "${state.snapshot.topProcesses.size} / 3") {
+            SectionCard(title = "SISTEMA · RETE · DISCO", trailing = state.snapshot.system.arch ?: "") {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    SmallStat("RETE RX", state.snapshot.network.rxBps?.div(1_000_000.0), null, "MB/s")
+                    SmallStat("RETE TX", state.snapshot.network.txBps?.div(1_000_000.0), null, "MB/s")
+                    SmallStat("DISCO R", state.snapshot.disk.readBps?.div(1_000_000.0), null, "MB/s")
+                    SmallStat("DISCO W", state.snapshot.disk.writeBps?.div(1_000_000.0), null, "MB/s")
+                }
+                Spacer(Modifier.height(10.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    SmallStat("DISCO", state.snapshot.disk.usedGb, state.snapshot.disk.totalGb)
+                    SmallStat("SWAP", state.snapshot.memory.swapUsedGb, state.snapshot.memory.swapTotalGb)
+                    SmallStat("UPTIME", state.snapshot.uptimeSeconds?.let { it / 3600.0 }, null, "h")
+                }
+                state.snapshot.system.os?.let {
+                    Text("$it · ${state.snapshot.system.cpuName ?: ""}", color = TextMuted, fontSize = 11.sp, modifier = Modifier.padding(top = 10.dp))
+                }
+            }
+        }
+        item {
+            SectionCard(title = "TOP PROCESSI", trailing = "${state.snapshot.topProcesses.size} / 5") {
                 if (state.snapshot.topProcesses.isEmpty()) {
                     Text("Nessun processo GPU segnalato", color = TextMuted, fontSize = 14.sp)
                 } else state.snapshot.topProcesses.forEachIndexed { index, process ->
@@ -267,6 +341,7 @@ private fun SparkPulseDashboard(model: StatusViewModel = viewModel()) {
                     ) {
                         Text("0${index + 1}", color = Mint, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(end = 12.dp))
                         Text(process.name ?: "Processo senza nome", color = TextMain, fontSize = 14.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        process.cpuPercent?.let { Text("${it.toInt()}% CPU · ", color = TextMuted, fontSize = 13.sp) }
                         Text(process.memoryGb?.let { "${it.oneDecimal()} GB" } ?: "—", color = TextMuted, fontSize = 13.sp)
                     }
                 }
@@ -335,6 +410,43 @@ private fun SparkPulseDashboard(model: StatusViewModel = viewModel()) {
             titleContentColor = TextMain,
             textContentColor = TextMuted
         )
+    }
+}
+
+@Composable
+private fun CpuHeatmap(perCore: List<Double>) {
+    if (perCore.isEmpty()) {
+        Text("Dati core non disponibili", color = TextMuted, fontSize = 12.sp)
+        return
+    }
+    val columns = 5
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        perCore.chunked(columns).forEachIndexed { rowIndex, row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                row.forEachIndexed { colIndex, value ->
+                    val frac = (value / 100.0).toFloat().coerceIn(0f, 1f)
+                    val cellColor = when {
+                        frac > 0.85f -> Coral
+                        frac > 0.6f -> Amber
+                        frac > 0.3f -> Color(0xFF7BC47F)
+                        else -> Mint
+                    }
+                    Box(
+                        Modifier.weight(1f).height(38.dp)
+                            .background(cellColor.copy(alpha = 0.25f + frac * 0.65f), RoundedCornerShape(8.dp))
+                            .border(BorderStroke(1.dp, Line), RoundedCornerShape(8.dp))
+                            .padding(4.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("C${rowIndex * columns + colIndex}", color = TextMuted, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                            Text("${value.toInt()}%", color = TextMain, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+                repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
     }
 }
 
@@ -415,14 +527,14 @@ private fun SectionCard(title: String, trailing: String = "", content: @Composab
 }
 
 @Composable
-private fun SmallStat(label: String, used: Double?, total: Double?) {
+private fun SmallStat(label: String, used: Double?, total: Double?, unit: String = "GB") {
     Column {
         Text(label, color = TextMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
         Text(
             text = when {
                 used == null -> "—"
                 total != null -> "${used.oneDecimal()} / ${total.oneDecimal()}"
-                else -> "${used.oneDecimal()} GB"
+                else -> "${used.oneDecimal()} $unit"
             },
             color = TextMain, fontSize = 12.sp, fontWeight = FontWeight.SemiBold
         )

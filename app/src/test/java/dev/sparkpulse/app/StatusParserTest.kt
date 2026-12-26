@@ -6,12 +6,16 @@ import org.junit.Test
 
 class StatusParserTest {
     @Test
-    fun parsesTheContractFieldsAndLimitsProcessesToThree() {
+    fun parsesTheContractFieldsAndLimitsProcessesToFive() {
         val status = StatusParser.parse(
             """
             {
               "ts": 1720000000,
               "host": "dgx-spark",
+              "cpu": {"util": 41, "per_core": [10, 90], "count": 20, "freq_mhz": 2800, "temp_c": 55, "load": [1.5, 1.0, 0.5]},
+              "network": {"rx_bps": 1000, "tx_bps": 2000},
+              "disk": {"used_gb": 500, "total_gb": 4000, "read_bps": 3000, "write_bps": 4000},
+              "system": {"os": "Linux test", "arch": "aarch64", "cpu_name": "GB10"},
               "gpu": {"util": 73, "temp": 61, "power_w": 92.5, "total_w": 120},
               "memory": {"unified_used_gb": 80.5, "unified_total_gb": 128, "ram_used_gb": 74, "ram_total_gb": 128, "vram_used_gb": 42},
               "model": {"loaded": true, "name": "qwen-local", "vram_gb": 42, "pid": 1234},
@@ -33,7 +37,13 @@ class StatusParserTest {
         assertEquals(80.5, status.memory.unifiedUsedGb!!, 0.0)
         assertEquals(128.0, status.memory.unifiedTotalGb!!, 0.0)
         assertEquals("qwen-local", status.model.name)
-        assertEquals(3, status.topProcesses.size)
+        assertEquals(41.0, status.cpu.utilization!!, 0.0)
+        assertEquals(listOf(10.0, 90.0), status.cpu.perCore)
+        assertEquals(55.0, status.cpu.temperatureC!!, 0.0)
+        assertEquals(1000.0, status.network.rxBps!!, 0.0)
+        assertEquals(500.0, status.disk.usedGb!!, 0.0)
+        assertEquals("GB10", status.system.cpuName)
+        assertEquals(4, status.topProcesses.size)
         assertEquals("llama-server", status.topProcesses.first().name)
     }
 

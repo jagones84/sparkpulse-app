@@ -8,13 +8,20 @@ data class TelemetryPoint(
     val timestampSeconds: Long,
     val gpuUtilization: Double? = null,
     val gpuTemperatureC: Double? = null,
-    val unifiedUsedGb: Double? = null
+    val unifiedUsedGb: Double? = null,
+    val cpuUtilization: Double? = null,
+    val cpuTemperatureC: Double? = null,
+    val gpuPowerW: Double? = null,
+    val netRxBps: Double? = null,
+    val netTxBps: Double? = null,
+    val diskReadBps: Double? = null,
+    val diskWriteBps: Double? = null
 )
 
 data class ModelOption(val alias: String, val loaded: Boolean)
 
 object TelemetryParser {
-    fun parseHistory(json: String): List<TelemetryPoint> = try {
+    fun parseHistory(json: String, windowSeconds: Long = 86_400L): List<TelemetryPoint> = try {
         val rootValue: Any = org.json.JSONTokener(json).nextValue()
         val root = rootValue as? JSONObject ?: JSONObject()
         val samples = (rootValue as? JSONArray)
@@ -26,6 +33,9 @@ object TelemetryParser {
             val sample = samples.optJSONObject(index) ?: return@mapNotNull null
             val gpu = sample.optJSONObject("gpu") ?: JSONObject()
             val memory = sample.optJSONObject("memory") ?: JSONObject()
+            val cpu = sample.optJSONObject("cpu") ?: JSONObject()
+            val network = sample.optJSONObject("network") ?: JSONObject()
+            val disk = sample.optJSONObject("disk") ?: JSONObject()
             val timestamp = sample.optLongValue("ts")
                 ?: sample.optLongValue("timestamp")
                 ?: sample.optLongValue("time")
@@ -39,13 +49,20 @@ object TelemetryParser {
                 unifiedUsedGb = memory.optDoubleValue("unified_used_gb")
                     ?: memory.optDoubleValue("uma_used_gb")
                     ?: sample.optDoubleValue("unified_used_gb")
-                    ?: sample.optDoubleValue("uma_used_gb")
+                    ?: sample.optDoubleValue("uma_used_gb"),
+                cpuUtilization = cpu.optDoubleValue("util"),
+                cpuTemperatureC = cpu.optDoubleValue("temp_c"),
+                gpuPowerW = gpu.optDoubleValue("power_w"),
+                netRxBps = network.optDoubleValue("rx_bps"),
+                netTxBps = network.optDoubleValue("tx_bps"),
+                diskReadBps = disk.optDoubleValue("read_bps"),
+                diskWriteBps = disk.optDoubleValue("write_bps")
             )
         }.sortedBy { it.timestampSeconds }
         val latestTimestamp = points.lastOrNull()?.timestampSeconds
         if (latestTimestamp == null) emptyList()
         else {
-            val cutoff = latestTimestamp - HISTORY_WINDOW_SECONDS
+            val cutoff = latestTimestamp - windowSeconds
             points.filter { it.timestampSeconds >= cutoff }
         }
     } catch (_: Exception) {
@@ -76,8 +93,6 @@ object TelemetryParser {
         emptyList()
     }
 }
-
-private const val HISTORY_WINDOW_SECONDS = 300L
 
 fun normalizePollIntervalMillis(value: Int): Long = when (value) {
     1_000, 5_000 -> value.toLong()

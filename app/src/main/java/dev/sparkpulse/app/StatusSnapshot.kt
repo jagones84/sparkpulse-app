@@ -11,14 +11,50 @@ data class StatusSnapshot(
     val memory: MemoryStatus = MemoryStatus(),
     val model: ModelStatus = ModelStatus(),
     val topProcesses: List<GpuProcess> = emptyList(),
-    val uptimeSeconds: Long? = null
+    val uptimeSeconds: Long? = null,
+    val cpu: CpuStatus = CpuStatus(),
+    val network: IoRates = IoRates(),
+    val disk: DiskStatus = DiskStatus(),
+    val system: SystemInfo = SystemInfo()
+)
+
+data class CpuStatus(
+    val utilization: Double? = null,
+    val perCore: List<Double> = emptyList(),
+    val count: Int? = null,
+    val freqMhz: Double? = null,
+    val freqMaxMhz: Double? = null,
+    val temperatureC: Double? = null,
+    val load: List<Double> = emptyList()
+)
+
+data class IoRates(
+    val rxBps: Double? = null,
+    val txBps: Double? = null,
+    val readBps: Double? = null,
+    val writeBps: Double? = null
+)
+
+data class DiskStatus(
+    val usedGb: Double? = null,
+    val totalGb: Double? = null,
+    val readBps: Double? = null,
+    val writeBps: Double? = null
+)
+
+data class SystemInfo(
+    val os: String? = null,
+    val arch: String? = null,
+    val cpuName: String? = null
 )
 
 data class GpuStatus(
     val utilization: Double? = null,
     val temperatureC: Double? = null,
     val powerW: Double? = null,
-    val totalPowerW: Double? = null
+    val totalPowerW: Double? = null,
+    val clockMhz: Double? = null,
+    val memClockMhz: Double? = null
 )
 
 data class MemoryStatus(
@@ -26,7 +62,9 @@ data class MemoryStatus(
     val unifiedTotalGb: Double? = null,
     val ramUsedGb: Double? = null,
     val ramTotalGb: Double? = null,
-    val vramUsedGb: Double? = null
+    val vramUsedGb: Double? = null,
+    val swapUsedGb: Double? = null,
+    val swapTotalGb: Double? = null
 )
 
 data class ModelStatus(
@@ -39,7 +77,8 @@ data class ModelStatus(
 data class GpuProcess(
     val pid: Long? = null,
     val name: String? = null,
-    val memoryGb: Double? = null
+    val memoryGb: Double? = null,
+    val cpuPercent: Double? = null
 )
 
 object StatusParser {
@@ -48,23 +87,58 @@ object StatusParser {
         val gpu = root.objectOrEmpty("gpu")
         val memory = root.objectOrEmpty("memory")
         val model = root.objectOrEmpty("model")
+        val cpu = root.objectOrEmpty("cpu")
+        val network = root.objectOrEmpty("network")
+        val disk = root.objectOrEmpty("disk")
+        val system = root.objectOrEmpty("system")
         val processes = root.optJSONArray("top_procs").toProcesses()
+        val perCore = cpu.optJSONArray("per_core")?.let { arr ->
+            (0 until arr.length()).mapNotNull { arr.optDoubleOrNullAt(it) }
+        } ?: emptyList()
+        val load = cpu.optJSONArray("load")?.let { arr ->
+            (0 until arr.length()).mapNotNull { arr.optDoubleOrNullAt(it) }
+        } ?: emptyList()
 
         StatusSnapshot(
             timestamp = root.optLongOrNull("ts"),
             host = root.optStringOrNull("host"),
+            cpu = CpuStatus(
+                utilization = cpu.optDoubleOrNull("util"),
+                perCore = perCore,
+                count = cpu.optLongOrNull("count")?.toInt(),
+                freqMhz = cpu.optDoubleOrNull("freq_mhz"),
+                freqMaxMhz = cpu.optDoubleOrNull("freq_max_mhz"),
+                temperatureC = cpu.optDoubleOrNull("temp_c"),
+                load = load
+            ),
+            network = IoRates(rxBps = network.optDoubleOrNull("rx_bps"), txBps = network.optDoubleOrNull("tx_bps")),
+            disk = DiskStatus(
+                usedGb = disk.optDoubleOrNull("used_gb"),
+                totalGb = disk.optDoubleOrNull("total_gb"),
+                readBps = disk.optDoubleOrNull("read_bps"),
+                writeBps = disk.optDoubleOrNull("write_bps")
+            ),
+            system = SystemInfo(
+                os = system.optStringOrNull("os"),
+                arch = system.optStringOrNull("arch"),
+                cpuName = system.optStringOrNull("cpu_name")
+            ),
             gpu = GpuStatus(
                 utilization = gpu.optDoubleOrNull("util"),
                 temperatureC = gpu.optDoubleOrNull("temp"),
                 powerW = gpu.optDoubleOrNull("power_w"),
-                totalPowerW = gpu.optDoubleOrNull("total_w")
+                totalPowerW = gpu.optDoubleOrNull("total_w"),
+                clockMhz = gpu.optDoubleOrNull("clock_mhz"),
+                memClockMhz = gpu.optDoubleOrNull("mem_clock_mhz")
             ),
             memory = MemoryStatus(
                 unifiedUsedGb = memory.optDoubleOrNull("unified_used_gb"),
                 unifiedTotalGb = memory.optDoubleOrNull("unified_total_gb"),
                 ramUsedGb = memory.optDoubleOrNull("ram_used_gb"),
                 ramTotalGb = memory.optDoubleOrNull("ram_total_gb"),
-                vramUsedGb = memory.optDoubleOrNull("vram_used_gb")
+                vramUsedGb = memory.optDoubleOrNull("vram_used_gb"),
+                swapUsedGb = memory.optDoubleOrNull("swap_used_gb"),
+                swapTotalGb = memory.optDoubleOrNull("swap_total_gb")
             ),
             model = ModelStatus(
                 loaded = model.optBooleanOrNull("loaded"),
@@ -108,9 +182,20 @@ object StatusParser {
                 GpuProcess(
                     pid = process.optLongOrNull("pid"),
                     name = process.optStringOrNull("name"),
-                    memoryGb = process.optDoubleOrNull("mem_gb")
+                    memoryGb = process.optDoubleOrNull("mem_gb"),
+                    cpuPercent = process.optDoubleOrNull("cpu_pct")
                 )
             }
-        }.take(3)
+        }.take(5)
+    }
+}
+
+private fun JSONArray.optDoubleOrNullAt(index: Int): Double? {
+    if (isNull(index)) return null
+    val value = opt(index)
+    return when (value) {
+        is Number -> value.toDouble().takeIf(Double::isFinite)
+        is String -> value.toDoubleOrNull()?.takeIf(Double::isFinite)
+        else -> null
     }
 }

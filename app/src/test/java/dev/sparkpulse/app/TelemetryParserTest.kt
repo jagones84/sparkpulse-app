@@ -77,6 +77,31 @@ class TelemetryParserTest {
     }
 
     @Test
+    fun parsesExtendedTelemetryFields() {
+        val history = TelemetryParser.parseHistory(
+            """{"window_s": 900, "samples": [{"ts": 1720000000,
+              "gpu": {"util": 50, "temp": 55, "power_w": 42.5},
+              "cpu": {"util": 33, "temp_c": 57.5},
+              "memory": {"unified_used_gb": 70},
+              "network": {"rx_bps": 2000000, "tx_bps": 500000},
+              "disk": {"read_bps": 9000000, "write_bps": 1000000}}]}"""
+        )
+        val p = history.single()
+        assertEquals(33.0, p.cpuUtilization!!, 0.0)
+        assertEquals(57.5, p.cpuTemperatureC!!, 0.0)
+        assertEquals(42.5, p.gpuPowerW!!, 0.0)
+        assertEquals(2_000_000.0, p.netRxBps!!, 0.0)
+        assertEquals(9_000_000.0, p.diskReadBps!!, 0.0)
+    }
+
+    @Test
+    fun historyWindowParameterFiltersOldSamples() {
+        val json = """{"samples":[{"ts":1000},{"ts":5000},{"ts":9000}]}"""
+        assertEquals(listOf(5000L, 9000L), TelemetryParser.parseHistory(json, 5000).map { it.timestampSeconds })
+        assertEquals(3, TelemetryParser.parseHistory(json, 86400).size)
+    }
+
+    @Test
     fun pollingIntervalOnlyAcceptsSupportedValuesAndDefaultsToTwoSeconds() {
         assertEquals(2_000L, normalizePollIntervalMillis(2_000))
         assertEquals(1_000L, normalizePollIntervalMillis(1_000))
