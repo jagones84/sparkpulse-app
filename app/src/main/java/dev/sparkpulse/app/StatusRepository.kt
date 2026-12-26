@@ -20,9 +20,9 @@ class StatusRepository {
         }
     }
 
-    fun fetchHistory(host: String, windowSeconds: Long = 300L): List<TelemetryPoint> =
+    fun fetchHistory(host: String, windowSeconds: Long = 300L): TelemetryHistory =
         request(host, "/api/history?window_s=$windowSeconds") {
-            TelemetryParser.parseHistory(it, windowSeconds)
+            TelemetryParser.parseHistoryFull(it, windowSeconds)
         }
 
     fun fetchModels(host: String): List<ModelOption> = request(host, "/api/models") {

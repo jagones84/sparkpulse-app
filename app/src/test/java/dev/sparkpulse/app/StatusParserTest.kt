@@ -6,7 +6,7 @@ import org.junit.Test
 
 class StatusParserTest {
     @Test
-    fun parsesTheContractFieldsAndLimitsProcessesToFive() {
+    fun parsesTheContractFieldsAndProcesses() {
         val status = StatusParser.parse(
             """
             {
@@ -45,6 +45,24 @@ class StatusParserTest {
         assertEquals("GB10", status.system.cpuName)
         assertEquals(4, status.topProcesses.size)
         assertEquals("llama-server", status.topProcesses.first().name)
+    }
+
+    @Test
+    fun parsesFullProcessDetail() {
+        val status = StatusParser.parse(
+            """{"top_procs": [{"pid": 42, "ppid": 1, "user": "sparkuser", "name": "python3",
+              "cmdline": "python3 server.py --port 8787 --long-flag value",
+              "cpu_pct": 87.5, "mem_pct": 3.2, "rss_mb": 512.4, "mem_gb": 0.5, "elapsed_s": 3661}]}"""
+        )
+        val p = status.topProcesses.single()
+        assertEquals(42L, p.pid)
+        assertEquals(1L, p.ppid)
+        assertEquals("sparkuser", p.user)
+        assertEquals("python3 server.py --port 8787 --long-flag value", p.cmdline)
+        assertEquals(87.5, p.cpuPercent!!, 0.0)
+        assertEquals(3.2, p.memPercent!!, 0.0)
+        assertEquals(512.4, p.rssMb!!, 0.0)
+        assertEquals(3661L, p.elapsedSeconds)
     }
 
     @Test

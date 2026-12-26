@@ -26,6 +26,10 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -141,6 +145,7 @@ private fun SparkTabBar(current: Int, onSelect: (Int) -> Unit) {
         }
     }
 }
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SparkPulseDashboard(model: StatusViewModel = viewModel()) {
     val context = LocalContext.current
@@ -150,6 +155,8 @@ private fun SparkPulseDashboard(model: StatusViewModel = viewModel()) {
     }
     var hostInput by remember(state.host) { mutableStateOf(state.host) }
     var modelToConfirm by remember { mutableStateOf<ModelOption?>(null) }
+    var rangeMenuOpen by remember { mutableStateOf(false) }
+    var expandedPid by remember { mutableStateOf<Long?>(null) }
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(horizontal = 18.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -277,38 +284,46 @@ private fun SparkPulseDashboard(model: StatusViewModel = viewModel()) {
                 300L -> "ULTIMI 5 MIN"; 900L -> "ULTIMI 15 MIN"; 3600L -> "ULTIMA 1 H"
                 21600L -> "ULTIME 6 H"; else -> "ULTIME 24 H"
             }) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf(300L to "5m", 900L to "15m", 3600L to "1h", 21600L to "6h", 86400L to "24h").forEach { (secs, label) ->
-                        Button(
-                            onClick = { model.setWindowSeconds(secs) },
-                            modifier = Modifier.weight(1f),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = if (state.windowSeconds == secs) Mint else PanelRaised,
-                                contentColor = if (state.windowSeconds == secs) Ink else TextMain
-                            )
-                        ) { Text(label, fontSize = 12.sp) }
+                val ranges = listOf(300L to "5 min", 900L to "15 min", 3600L to "1 h", 21600L to "6 h", 86400L to "24 h")
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+                    ExposedDropdownMenuBox(expanded = rangeMenuOpen, onExpandedChange = { rangeMenuOpen = it }) {
+                        OutlinedTextField(
+                            value = ranges.firstOrNull { it.first == state.windowSeconds }?.second ?: "5 min",
+                            onValueChange = {}, readOnly = true, singleLine = true,
+                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = rangeMenuOpen) },
+                            modifier = Modifier.menuAnchor().width(118.dp),
+                            textStyle = TextStyle(fontSize = 12.sp, color = TextMain)
+                        )
+                        ExposedDropdownMenu(expanded = rangeMenuOpen, onDismissRequest = { rangeMenuOpen = false }) {
+                            ranges.forEach { (secs, label) ->
+                                DropdownMenuItem(
+                                    text = { Text(label, fontSize = 13.sp) },
+                                    onClick = { rangeMenuOpen = false; model.setWindowSeconds(secs) }
+                                )
+                            }
+                        }
                     }
                 }
                 Spacer(Modifier.height(14.dp))
-                TelemetryChart("CPU UTIL", state.history, { it.cpuUtilization }, "%", Violet, 100.0)
+                TelemetryChart("CPU UTIL", state.history, { it.cpuUtilization }, { it.cpuUtilizationMin }, { it.cpuUtilizationMax }, "%", Violet, 100.0, state.historyStartSeconds, state.historyEndSeconds, state.windowSeconds)
                 Spacer(Modifier.height(12.dp))
-                TelemetryChart("GPU UTIL", state.history, { it.gpuUtilization }, "%", Mint, 100.0)
+                TelemetryChart("GPU UTIL", state.history, { it.gpuUtilization }, { it.gpuUtilizationMin }, { it.gpuUtilizationMax }, "%", Mint, 100.0, state.historyStartSeconds, state.historyEndSeconds, state.windowSeconds)
                 Spacer(Modifier.height(12.dp))
-                TelemetryChart("GPU TEMP", state.history, { it.gpuTemperatureC }, "°C", Amber, null)
+                TelemetryChart("GPU TEMP", state.history, { it.gpuTemperatureC }, { it.gpuTemperatureCMin }, { it.gpuTemperatureCMax }, "°C", Amber, null, state.historyStartSeconds, state.historyEndSeconds, state.windowSeconds)
                 Spacer(Modifier.height(12.dp))
-                TelemetryChart("CPU TEMP", state.history, { it.cpuTemperatureC }, "°C", Coral, null)
+                TelemetryChart("CPU TEMP", state.history, { it.cpuTemperatureC }, { it.cpuTemperatureCMin }, { it.cpuTemperatureCMax }, "°C", Coral, null, state.historyStartSeconds, state.historyEndSeconds, state.windowSeconds)
                 Spacer(Modifier.height(12.dp))
-                TelemetryChart("GPU POWER", state.history, { it.gpuPowerW }, "W", Blue, null)
+                TelemetryChart("GPU POWER", state.history, { it.gpuPowerW }, { it.gpuPowerWMin }, { it.gpuPowerWMax }, "W", Blue, null, state.historyStartSeconds, state.historyEndSeconds, state.windowSeconds)
                 Spacer(Modifier.height(12.dp))
-                TelemetryChart("UMA USATA", state.history, { it.unifiedUsedGb }, "GB", Blue, null)
+                TelemetryChart("UMA USATA", state.history, { it.unifiedUsedGb }, { it.unifiedUsedGbMin }, { it.unifiedUsedGbMax }, "GB", Blue, null, state.historyStartSeconds, state.historyEndSeconds, state.windowSeconds)
                 Spacer(Modifier.height(12.dp))
-                TelemetryChart("RETE RX", state.history, { it.netRxBps?.div(1_000_000.0) }, "MB/s", Mint, null)
+                TelemetryChart("RETE RX", state.history, { it.netRxBps?.div(1_000_000.0) }, { it.netRxBpsMin?.div(1_000_000.0) }, { it.netRxBpsMax?.div(1_000_000.0) }, "MB/s", Mint, null, state.historyStartSeconds, state.historyEndSeconds, state.windowSeconds)
                 Spacer(Modifier.height(12.dp))
-                TelemetryChart("RETE TX", state.history, { it.netTxBps?.div(1_000_000.0) }, "MB/s", Amber, null)
+                TelemetryChart("RETE TX", state.history, { it.netTxBps?.div(1_000_000.0) }, { it.netTxBpsMin?.div(1_000_000.0) }, { it.netTxBpsMax?.div(1_000_000.0) }, "MB/s", Amber, null, state.historyStartSeconds, state.historyEndSeconds, state.windowSeconds)
                 Spacer(Modifier.height(12.dp))
-                TelemetryChart("DISCO READ", state.history, { it.diskReadBps?.div(1_000_000.0) }, "MB/s", Violet, null)
+                TelemetryChart("DISCO READ", state.history, { it.diskReadBps?.div(1_000_000.0) }, { it.diskReadBpsMin?.div(1_000_000.0) }, { it.diskReadBpsMax?.div(1_000_000.0) }, "MB/s", Violet, null, state.historyStartSeconds, state.historyEndSeconds, state.windowSeconds)
                 Spacer(Modifier.height(12.dp))
-                TelemetryChart("DISCO WRITE", state.history, { it.diskWriteBps?.div(1_000_000.0) }, "MB/s", Coral, null)
+                TelemetryChart("DISCO WRITE", state.history, { it.diskWriteBps?.div(1_000_000.0) }, { it.diskWriteBpsMin?.div(1_000_000.0) }, { it.diskWriteBpsMax?.div(1_000_000.0) }, "MB/s", Coral, null, state.historyStartSeconds, state.historyEndSeconds, state.windowSeconds)
             }
         }
         item {
@@ -331,18 +346,31 @@ private fun SparkPulseDashboard(model: StatusViewModel = viewModel()) {
             }
         }
         item {
-            SectionCard(title = "TOP PROCESSI", trailing = "${state.snapshot.topProcesses.size} / 5") {
+            SectionCard(title = "TOP PROCESSI", trailing = "${state.snapshot.topProcesses.size} / 10") {
                 if (state.snapshot.topProcesses.isEmpty()) {
-                    Text("Nessun processo GPU segnalato", color = TextMuted, fontSize = 14.sp)
+                    Text("Nessun processo", color = TextMuted, fontSize = 14.sp)
                 } else state.snapshot.topProcesses.forEachIndexed { index, process ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                    val expanded = expandedPid != null && expandedPid == process.pid
+                    Column(
+                        Modifier.fillMaxWidth()
+                            .clickable { expandedPid = if (expanded) null else process.pid }
+                            .padding(vertical = 5.dp)
                     ) {
-                        Text("0${index + 1}", color = Mint, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(end = 12.dp))
-                        Text(process.name ?: "Processo senza nome", color = TextMain, fontSize = 14.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        process.cpuPercent?.let { Text("${it.toInt()}% CPU · ", color = TextMuted, fontSize = 13.sp) }
-                        Text(process.memoryGb?.let { "${it.oneDecimal()} GB" } ?: "—", color = TextMuted, fontSize = 13.sp)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(if (index < 9) "0${index + 1}" else "${index + 1}", color = Mint, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(end = 12.dp))
+                            Text(process.name ?: "Processo senza nome", color = TextMain, fontSize = 14.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            process.cpuPercent?.let { Text("${it.oneDecimal()}% CPU · ", color = TextMuted, fontSize = 13.sp) }
+                            Text(process.rssMb?.let { "${it.toInt()} MB" } ?: (process.memoryGb?.let { "${it.oneDecimal()} GB" } ?: "—"), color = TextMuted, fontSize = 13.sp)
+                            Text(if (expanded) " ▴" else " ▾", color = TextMuted, fontSize = 13.sp)
+                        }
+                        if (expanded) {
+                            Text(
+                                "PID ${process.pid ?: "—"} · PPID ${process.ppid ?: "—"} · USER ${process.user ?: "—"}\n" +
+                                    "CPU ${process.cpuPercent?.oneDecimal() ?: "—"}% · MEM ${process.memPercent?.oneDecimal() ?: "—"}% · RSS ${process.rssMb?.let { "${it.toInt()} MB" } ?: "—"} · ATTIVO DA ${process.elapsedSeconds?.let { formatElapsed(it) } ?: "—"}",
+                                color = TextMuted, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp)
+                            )
+                            Text(process.cmdline ?: process.name ?: "", color = TextMain, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
+                        }
                     }
                 }
             }
@@ -455,12 +483,25 @@ private fun TelemetryChart(
     title: String,
     history: List<TelemetryPoint>,
     value: (TelemetryPoint) -> Double?,
+    minValue: (TelemetryPoint) -> Double?,
+    maxValue: (TelemetryPoint) -> Double?,
     unit: String,
     color: Color,
-    fixedMaximum: Double?
+    fixedMaximum: Double?,
+    windowStartSeconds: Long?,
+    windowEndSeconds: Long?,
+    windowSeconds: Long
 ) {
-    val points = history.mapNotNull { sample -> value(sample)?.let { sample to it } }
-    val current = points.lastOrNull()?.second
+    data class ChartPoint(val ts: Long, val v: Double, val lo: Double, val hi: Double)
+    val points = history.mapNotNull { sample ->
+        value(sample)?.let { v -> ChartPoint(sample.timestampSeconds, v, minValue(sample) ?: v, maxValue(sample) ?: v) }
+    }
+    val current = points.lastOrNull()?.v
+    // FIXED window domain [end - window, end] from the server window:
+    // never auto-zoom to the data extent; empty time stays empty.
+    val endSec = windowEndSeconds ?: windowStartSeconds?.plus(windowSeconds)
+        ?: points.lastOrNull()?.ts ?: (System.currentTimeMillis() / 1000)
+    val startSec = endSec - windowSeconds
     Column {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text(title, color = TextMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp)
@@ -472,28 +513,56 @@ private fun TelemetryChart(
             val top = 4f
             val bottom = size.height - 4f
             drawLine(PanelRaised, Offset(left, bottom), Offset(right, bottom), strokeWidth = 1.dp.toPx())
-            if (points.size >= 2) {
-                val minTime = points.first().first.timestampSeconds.toDouble()
-                val timeSpan = (points.last().first.timestampSeconds - points.first().first.timestampSeconds).toDouble().coerceAtLeast(1.0)
-                val maximum = fixedMaximum ?: (points.maxOf { it.second } * 1.15).coerceAtLeast(1.0)
-                val path = Path()
-                points.forEachIndexed { index, (sample, metric) ->
-                    val x = left + ((sample.timestampSeconds - minTime) / timeSpan).toFloat() * (right - left)
-                    val y = bottom - (metric / maximum).toFloat().coerceIn(0f, 1f) * (bottom - top)
-                    if (index == 0) path.moveTo(x, y) else path.lineTo(x, y)
+            if (points.isNotEmpty()) {
+                // Honest Y: fixed scale when known, else sized to the
+                // min-max envelope peak (never clipped, never smoothed).
+                val maximum = fixedMaximum ?: (points.maxOf { it.hi } * 1.15).coerceAtLeast(1.0)
+                fun x(ts: Long): Float =
+                    left + ((ts - startSec).toDouble() / windowSeconds.toDouble()).toFloat().coerceIn(0f, 1f) * (right - left)
+                fun y(v: Double): Float =
+                    bottom - (v / maximum).toFloat().coerceIn(0f, 1f) * (bottom - top)
+                val envelope = points.filter { it.hi > it.lo }
+                if (envelope.size >= 2) {
+                    val band = Path()
+                    envelope.forEachIndexed { index, p ->
+                        if (index == 0) band.moveTo(x(p.ts), y(p.hi)) else band.lineTo(x(p.ts), y(p.hi))
+                    }
+                    for (index in envelope.indices.reversed()) {
+                        val p = envelope[index]
+                        band.lineTo(x(p.ts), y(p.lo))
+                    }
+                    band.close()
+                    drawPath(band, color.copy(alpha = 0.22f))
                 }
-                drawPath(path, color, style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round))
+                if (points.size >= 2) {
+                    // Straight segments only: no spline, no moving average.
+                    val path = Path()
+                    points.forEachIndexed { index, p ->
+                        if (index == 0) path.moveTo(x(p.ts), y(p.v)) else path.lineTo(x(p.ts), y(p.v))
+                    }
+                    drawPath(path, color, style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round))
+                } else {
+                    drawCircle(color, radius = 3.dp.toPx(), center = Offset(x(points[0].ts), y(points[0].v)))
+                }
             }
         }
-        if (points.isEmpty()) {
-            Text("Dati non disponibili", color = TextMuted, fontSize = 10.sp)
-        } else {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(points.first().first.timestampSeconds.clockTime(), color = TextMuted, fontSize = 9.sp)
-                Text(points.last().first.timestampSeconds.clockTime(), color = TextMuted, fontSize = 9.sp)
-            }
+        if (points.isEmpty()) Text("Dati non disponibili", color = TextMuted, fontSize = 10.sp)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(axisLabel(startSec, windowSeconds), color = TextMuted, fontSize = 9.sp)
+            Text(axisLabel(endSec, windowSeconds), color = TextMuted, fontSize = 9.sp)
         }
     }
+}
+
+private fun axisLabel(epochSeconds: Long, windowSeconds: Long): String =
+    if (windowSeconds >= 86_400L) SimpleDateFormat("dd/MM HH:mm", Locale.ROOT).format(Date(epochSeconds * 1_000))
+    else Date(epochSeconds * 1_000).clockTime()
+
+private fun formatElapsed(totalSeconds: Long): String = when {
+    totalSeconds >= 86_400 -> "${totalSeconds / 86_400}g ${(totalSeconds % 86_400) / 3600}h"
+    totalSeconds >= 3600 -> "${totalSeconds / 3600}h ${(totalSeconds % 3600) / 60}m"
+    totalSeconds >= 60 -> "${totalSeconds / 60}m ${totalSeconds % 60}s"
+    else -> "${totalSeconds}s"
 }
 
 @Composable

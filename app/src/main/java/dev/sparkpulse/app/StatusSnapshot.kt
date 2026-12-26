@@ -78,7 +78,13 @@ data class GpuProcess(
     val pid: Long? = null,
     val name: String? = null,
     val memoryGb: Double? = null,
-    val cpuPercent: Double? = null
+    val cpuPercent: Double? = null,
+    val ppid: Long? = null,
+    val user: String? = null,
+    val cmdline: String? = null,
+    val memPercent: Double? = null,
+    val rssMb: Double? = null,
+    val elapsedSeconds: Long? = null
 )
 
 object StatusParser {
@@ -183,10 +189,16 @@ object StatusParser {
                     pid = process.optLongOrNull("pid"),
                     name = process.optStringOrNull("name"),
                     memoryGb = process.optDoubleOrNull("mem_gb"),
-                    cpuPercent = process.optDoubleOrNull("cpu_pct")
+                    cpuPercent = process.optDoubleOrNull("cpu_pct"),
+                    ppid = process.optLongOrNull("ppid"),
+                    user = process.optStringOrNull("user"),
+                    cmdline = process.optStringOrNull("cmdline"),
+                    memPercent = process.optDoubleOrNull("mem_pct"),
+                    rssMb = process.optDoubleOrNull("rss_mb"),
+                    elapsedSeconds = process.optLongOrNull("elapsed_s")
                 )
             }
-        }.take(5)
+        }.take(10)
     }
 }
 

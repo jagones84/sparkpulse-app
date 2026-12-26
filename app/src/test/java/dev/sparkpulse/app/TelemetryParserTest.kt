@@ -102,6 +102,19 @@ class TelemetryParserTest {
     }
 
     @Test
+    fun serverWindowPinsDomainAndParsesEnvelope() {
+        val json = """{"window_s": 86400, "start": 100000, "end": 186400, "bucket_s": 360,
+          "samples": [{"ts": 150000, "cpu": {"util": 40, "util_min": 5, "util_max": 98}}]}"""
+        val full = TelemetryParser.parseHistoryFull(json, 86400)
+        assertEquals(100000L, full.startSeconds)
+        assertEquals(186400L, full.endSeconds)
+        assertEquals(1, full.points.size)
+        assertEquals(40.0, full.points[0].cpuUtilization!!, 0.0)
+        assertEquals(5.0, full.points[0].cpuUtilizationMin!!, 0.0)
+        assertEquals(98.0, full.points[0].cpuUtilizationMax!!, 0.0)
+    }
+
+    @Test
     fun pollingIntervalOnlyAcceptsSupportedValuesAndDefaultsToTwoSeconds() {
         assertEquals(2_000L, normalizePollIntervalMillis(2_000))
         assertEquals(1_000L, normalizePollIntervalMillis(1_000))

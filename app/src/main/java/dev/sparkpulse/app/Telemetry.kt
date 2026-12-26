@@ -15,13 +15,45 @@ data class TelemetryPoint(
     val netRxBps: Double? = null,
     val netTxBps: Double? = null,
     val diskReadBps: Double? = null,
-    val diskWriteBps: Double? = null
+    val diskWriteBps: Double? = null,
+    // Peak-preserving bucket envelope (server aggregates long ranges into
+    // buckets carrying min/max alongside the mean). Null for raw 1s samples.
+    val gpuUtilizationMin: Double? = null,
+    val gpuUtilizationMax: Double? = null,
+    val gpuTemperatureCMin: Double? = null,
+    val gpuTemperatureCMax: Double? = null,
+    val unifiedUsedGbMin: Double? = null,
+    val unifiedUsedGbMax: Double? = null,
+    val cpuUtilizationMin: Double? = null,
+    val cpuUtilizationMax: Double? = null,
+    val cpuTemperatureCMin: Double? = null,
+    val cpuTemperatureCMax: Double? = null,
+    val gpuPowerWMin: Double? = null,
+    val gpuPowerWMax: Double? = null,
+    val netRxBpsMin: Double? = null,
+    val netRxBpsMax: Double? = null,
+    val netTxBpsMin: Double? = null,
+    val netTxBpsMax: Double? = null,
+    val diskReadBpsMin: Double? = null,
+    val diskReadBpsMax: Double? = null,
+    val diskWriteBpsMin: Double? = null,
+    val diskWriteBpsMax: Double? = null
+)
+
+/** Points plus the server's fixed window [startSeconds, endSeconds]. */
+data class TelemetryHistory(
+    val points: List<TelemetryPoint> = emptyList(),
+    val startSeconds: Long? = null,
+    val endSeconds: Long? = null
 )
 
 data class ModelOption(val alias: String, val loaded: Boolean)
 
 object TelemetryParser {
-    fun parseHistory(json: String, windowSeconds: Long = 86_400L): List<TelemetryPoint> = try {
+    fun parseHistory(json: String, windowSeconds: Long = 86_400L): List<TelemetryPoint> =
+        parseHistoryFull(json, windowSeconds).points
+
+    fun parseHistoryFull(json: String, windowSeconds: Long = 86_400L): TelemetryHistory = try {
         val rootValue: Any = org.json.JSONTokener(json).nextValue()
         val root = rootValue as? JSONObject ?: JSONObject()
         val samples = (rootValue as? JSONArray)
@@ -56,17 +88,49 @@ object TelemetryParser {
                 netRxBps = network.optDoubleValue("rx_bps"),
                 netTxBps = network.optDoubleValue("tx_bps"),
                 diskReadBps = disk.optDoubleValue("read_bps"),
-                diskWriteBps = disk.optDoubleValue("write_bps")
+                diskWriteBps = disk.optDoubleValue("write_bps"),
+                gpuUtilizationMin = gpu.optDoubleValue("util_min"),
+                gpuUtilizationMax = gpu.optDoubleValue("util_max"),
+                gpuTemperatureCMin = gpu.optDoubleValue("temp_min"),
+                gpuTemperatureCMax = gpu.optDoubleValue("temp_max"),
+                unifiedUsedGbMin = memory.optDoubleValue("unified_used_gb_min"),
+                unifiedUsedGbMax = memory.optDoubleValue("unified_used_gb_max"),
+                cpuUtilizationMin = cpu.optDoubleValue("util_min"),
+                cpuUtilizationMax = cpu.optDoubleValue("util_max"),
+                cpuTemperatureCMin = cpu.optDoubleValue("temp_c_min"),
+                cpuTemperatureCMax = cpu.optDoubleValue("temp_c_max"),
+                gpuPowerWMin = gpu.optDoubleValue("power_w_min"),
+                gpuPowerWMax = gpu.optDoubleValue("power_w_max"),
+                netRxBpsMin = network.optDoubleValue("rx_bps_min"),
+                netRxBpsMax = network.optDoubleValue("rx_bps_max"),
+                netTxBpsMin = network.optDoubleValue("tx_bps_min"),
+                netTxBpsMax = network.optDoubleValue("tx_bps_max"),
+                diskReadBpsMin = disk.optDoubleValue("read_bps_min"),
+                diskReadBpsMax = disk.optDoubleValue("read_bps_max"),
+                diskWriteBpsMin = disk.optDoubleValue("write_bps_min"),
+                diskWriteBpsMax = disk.optDoubleValue("write_bps_max")
             )
         }.sortedBy { it.timestampSeconds }
-        val latestTimestamp = points.lastOrNull()?.timestampSeconds
-        if (latestTimestamp == null) emptyList()
-        else {
-            val cutoff = latestTimestamp - windowSeconds
-            points.filter { it.timestampSeconds >= cutoff }
+        // The server's fixed window wins: never re-anchor on the data
+        // extent (that was the "24h shows 3 minutes" bug).
+        val serverStart = root.optLongValue("start")
+        val serverEnd = root.optLongValue("end")
+        if (serverStart != null && serverEnd != null) {
+            TelemetryHistory(
+                points = points.filter { it.timestampSeconds in serverStart..serverEnd },
+                startSeconds = serverStart,
+                endSeconds = serverEnd
+            )
+        } else {
+            val latestTimestamp = points.lastOrNull()?.timestampSeconds
+            if (latestTimestamp == null) TelemetryHistory()
+            else {
+                val cutoff = latestTimestamp - windowSeconds
+                TelemetryHistory(points = points.filter { it.timestampSeconds >= cutoff })
+            }
         }
     } catch (_: Exception) {
-        emptyList()
+        TelemetryHistory()
     }
 
     fun parseModels(json: String): List<ModelOption> = try {

@@ -22,6 +22,8 @@ data class DashboardState(
     val consecutiveFailures: Int = 0,
     val pollIntervalMillis: Long = 2_000L,
     val history: List<TelemetryPoint> = emptyList(),
+    val historyStartSeconds: Long? = null,
+    val historyEndSeconds: Long? = null,
     val windowSeconds: Long = 300L,
     val models: List<ModelOption> = emptyList(),
     val modelCommandMessage: String? = null,
@@ -158,7 +160,11 @@ class StatusViewModel(
                 runCatching { withContext(Dispatchers.IO) { repository.fetchHistory(current.host, current.windowSeconds) } }
                     .onSuccess { history ->
                         if (state.value.host == current.host && !state.value.demoMode) {
-                            state.value = state.value.copy(history = history)
+                            state.value = state.value.copy(
+                                history = history.points,
+                                historyStartSeconds = history.startSeconds,
+                                historyEndSeconds = history.endSeconds
+                            )
                         }
                     }
             }
