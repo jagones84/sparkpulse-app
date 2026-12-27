@@ -129,4 +129,14 @@ class TelemetryParserTest {
         )
         assertEquals(listOf(ModelOption("q4", true), ModelOption("q8", false)), models)
     }
+
+    @Test
+    fun historyCarriesUnifiedMemorySeriesAndEnvelopeForCharting() {
+        val json = """{"window_s": 86400, "start": 100000, "end": 186400, "bucket_s": 360,
+          "samples": [{"ts": 150000, "memory": {"unified_used_gb": 71.2, "unified_used_gb_min": 70.0, "unified_used_gb_max": 73.5}}]}"""
+        val p = TelemetryParser.parseHistoryFull(json, 86400).points.single()
+        assertEquals(71.2, p.unifiedUsedGb!!, 0.0)
+        assertEquals(70.0, p.unifiedUsedGbMin!!, 0.0)
+        assertEquals(73.5, p.unifiedUsedGbMax!!, 0.0)
+    }
 }

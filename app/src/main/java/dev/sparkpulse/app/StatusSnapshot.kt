@@ -77,6 +77,17 @@ data class MemoryStatus(
     val unifiedTotalGb: Double? = null,
     val ramUsedGb: Double? = null,
     val ramTotalGb: Double? = null,
+    // System-memory reconciliation (server-side): the reported processes
+    // (top by PSS) plus an explicit rest bucket must add up to the used
+    // total within reconcileToleranceGb.
+    val systemUsedGb: Double? = null,
+    val systemTotalGb: Double? = null,
+    val systemProcsSumGb: Double? = null,
+    val systemProcsCount: Int? = null,
+    val systemOtherGb: Double? = null,
+    val reconcileToleranceGb: Double? = null,
+    // VRAM attributed to GPU compute processes only: a different number
+    // from unified memory, never an extra bucket of it.
     val vramUsedGb: Double? = null,
     val swapUsedGb: Double? = null,
     val swapTotalGb: Double? = null
@@ -99,6 +110,10 @@ data class GpuProcess(
     val cmdline: String? = null,
     val memPercent: Double? = null,
     val rssMb: Double? = null,
+    val pssMb: Double? = null,
+    // System memory the process really holds: PSS when the kernel exposes
+    // it, else RSS. This is the column the list sorts by.
+    val systemMemGb: Double? = null,
     val elapsedSeconds: Long? = null
 )
 
@@ -158,6 +173,16 @@ object StatusParser {
                 unifiedTotalGb = memory.optDoubleOrNull("unified_total_gb"),
                 ramUsedGb = memory.optDoubleOrNull("ram_used_gb"),
                 ramTotalGb = memory.optDoubleOrNull("ram_total_gb"),
+                systemUsedGb = memory.optDoubleOrNull("system_used_gb")
+                    ?: memory.optDoubleOrNull("unified_used_gb")
+                    ?: memory.optDoubleOrNull("ram_used_gb"),
+                systemTotalGb = memory.optDoubleOrNull("system_total_gb")
+                    ?: memory.optDoubleOrNull("unified_total_gb")
+                    ?: memory.optDoubleOrNull("ram_total_gb"),
+                systemProcsSumGb = memory.optDoubleOrNull("system_procs_sum_gb"),
+                systemProcsCount = memory.optLongOrNull("system_procs_count")?.toInt(),
+                systemOtherGb = memory.optDoubleOrNull("system_other_gb"),
+                reconcileToleranceGb = memory.optDoubleOrNull("system_reconcile_tolerance_gb"),
                 vramUsedGb = memory.optDoubleOrNull("vram_used_gb"),
                 swapUsedGb = memory.optDoubleOrNull("swap_used_gb"),
                 swapTotalGb = memory.optDoubleOrNull("swap_total_gb")
@@ -239,6 +264,9 @@ object StatusParser {
                     cmdline = process.optStringOrNull("cmdline"),
                     memPercent = process.optDoubleOrNull("mem_pct"),
                     rssMb = process.optDoubleOrNull("rss_mb"),
+                    pssMb = process.optDoubleOrNull("pss_mb"),
+                    systemMemGb = process.optDoubleOrNull("system_mem_gb")
+                        ?: process.optDoubleOrNull("mem_gb"),
                     elapsedSeconds = process.optLongOrNull("elapsed_s")
                 )
             }

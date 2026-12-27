@@ -196,12 +196,16 @@ private object DemoStatus {
         disk = DiskStatus(usedGb = 1840.0, totalGb = 4096.0, readBps = 52_000_000.0, writeBps = 8_000_000.0),
         system = SystemInfo(os = "Linux demo", arch = "aarch64", cpuName = "GB10 Grace (20-core ARM)"),
         gpu = GpuStatus(utilization = 47.0, temperatureC = 52.0, powerW = 68.0, totalPowerW = 120.0),
-        memory = MemoryStatus(unifiedUsedGb = 74.2, unifiedTotalGb = 128.0, ramUsedGb = 69.1, ramTotalGb = 128.0, vramUsedGb = 42.8),
+        memory = MemoryStatus(
+            unifiedUsedGb = 74.2, unifiedTotalGb = 128.0, ramUsedGb = 74.2, ramTotalGb = 128.0,
+            systemUsedGb = 74.2, systemTotalGb = 128.0, systemProcsSumGb = 39.4,
+            systemProcsCount = 10, systemOtherGb = 34.8, reconcileToleranceGb = 1.0, vramUsedGb = 42.8
+        ),
         model = ModelStatus(loaded = true, name = "qwen-local-32b", vramGb = 42.8, pid = 62124),
         topProcesses = listOf(
-            GpuProcess(62124, "llama-server", 42.8),
-            GpuProcess(4821, "comfyui", 8.4),
-            GpuProcess(790, "python", 3.2)
+            GpuProcess(62124, "llama-server", 42.8, systemMemGb = 42.8, pssMb = 43827.2),
+            GpuProcess(4821, "comfyui", 8.4, systemMemGb = 8.4, pssMb = 8601.6),
+            GpuProcess(790, "python", 3.2, systemMemGb = 3.2, pssMb = 3276.8)
         ),
         uptimeSeconds = 345_600
     )

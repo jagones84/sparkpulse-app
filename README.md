@@ -11,16 +11,23 @@ server address you enter.
 
 **PULSE — live telemetry** (parity with the NVIDIA Sync resource monitor)
 
-- GPU utilisation / temperature / power, unified memory, swap
+- GPU utilisation / temperature / power, unified memory (used % + GB), swap
+- **Unified memory reconciled**: system memory is broken down as the
+  reported processes (PSS) + an explicit rest bucket (other processes /
+  kernel / cache) that must add up to the used total; VRAM attributed to
+  GPU compute processes is shown as a **distinct**, non-additive figure
 - CPU utilisation with **per-core heatmap** (all 20 GB10 cores), CPU
   temperature and frequency, load average
-- Charts for CPU, GPU, temperatures, power, memory, network RX/TX, disk R/W
+- Charts for CPU, GPU, temperatures, power, **unified memory**, network
+  RX/TX, disk R/W
 - **Time ranges 5 min / 15 min / 1 h / 6 h / 24 h** from one compact dropdown;
   every chart is pinned to the selected window, peaks preserved (min–max
   envelope, no smoothing)
 - Network / disk / system card, uptime, system info
-- Top-10 processes by CPU — tap a row for PID, PPID, user, CPU/RAM, RSS,
-  elapsed time and the **full command line**
+- Top-10 processes by **system memory (PSS)** — sortable headers
+  (CPU / MEM / VRAM / NOME / PID, order survives refresh), tap a row for
+  PID, PPID, user, CPU / RAM %, RSS / PSS, elapsed time and the **full
+  command line**; the expanded row stays open across auto-refresh
 - Local model list with loaded state and model switching (with confirmation)
 
 **CHAT** — inference on your local models through the server proxy

@@ -2,6 +2,7 @@ package dev.sparkpulse.app
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class StatusParserTest {
@@ -84,5 +85,50 @@ class StatusParserTest {
     fun emptyOrMalformedJsonReturnsAnEmptySnapshot() {
         assertEquals(StatusSnapshot(), StatusParser.parse("not-json"))
         assertEquals(StatusSnapshot(), StatusParser.parse(""))
+    }
+
+    @Test
+    fun parsesSystemMemoryBreakdownAndProcessPss() {
+        val status = StatusParser.parse(
+            """
+            {
+              "memory": {
+                "unified_used_gb": 89.44, "unified_total_gb": 121.69,
+                "ram_used_gb": 89.44, "ram_total_gb": 121.69,
+                "system_used_gb": 89.44, "system_total_gb": 121.69,
+                "system_procs_sum_gb": 30.83, "system_procs_count": 10,
+                "system_other_gb": 58.61, "system_reconcile_tolerance_gb": 1.0,
+                "vram_used_gb": 21.15
+              },
+              "top_procs": [
+                {"pid": 7, "name": "python", "mem_gb": 21.1, "rss_mb": 21680.1,
+                 "pss_mb": 20663.5, "system_mem_gb": 20.18}
+              ]
+            }
+            """.trimIndent()
+        )
+        val mem = status.memory
+        assertEquals(89.44, mem.systemUsedGb!!, 0.0)
+        assertEquals(30.83, mem.systemProcsSumGb!!, 0.0)
+        assertEquals(58.61, mem.systemOtherGb!!, 0.0)
+        assertEquals(10, mem.systemProcsCount)
+        assertEquals(1.0, mem.reconcileToleranceGb!!, 0.0)
+        assertEquals(21.15, mem.vramUsedGb!!, 0.0)
+        // The breakdown must reconcile within the declared tolerance.
+        val delta = kotlin.math.abs(mem.systemProcsSumGb!! + mem.systemOtherGb!! - mem.systemUsedGb!!)
+        assertTrue(delta <= mem.reconcileToleranceGb!!)
+        val p = status.topProcesses.single()
+        assertEquals(20663.5, p.pssMb!!, 0.0)
+        assertEquals(20.18, p.systemMemGb!!, 0.0)
+        assertEquals(21680.1, p.rssMb!!, 0.0)
+    }
+
+    @Test
+    fun systemMemoryFallsBackToUnifiedWhenServerOmitsBreakdown() {
+        val status = StatusParser.parse(
+            """{"memory": {"unified_used_gb": 70.9, "unified_total_gb": 121.7}}"""
+        )
+        assertEquals(70.9, status.memory.systemUsedGb!!, 0.0)
+        assertEquals(121.7, status.memory.systemTotalGb!!, 0.0)
     }
 }

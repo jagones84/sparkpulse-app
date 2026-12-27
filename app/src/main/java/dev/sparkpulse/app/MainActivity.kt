@@ -156,8 +156,11 @@ private fun SparkPulseDashboard(model: StatusViewModel = viewModel()) {
     var hostInput by remember(state.host) { mutableStateOf(state.host) }
     var modelToConfirm by remember { mutableStateOf<ModelOption?>(null) }
     var rangeMenuOpen by remember { mutableStateOf(false) }
-    var expandedPid by remember { mutableStateOf<Long?>(null) }
-    var procSortKey by rememberSaveable { mutableStateOf("CPU") }
+    // Expansion is anchored to the PID and saved, so polling never closes
+    // the row the user opened (-1 means "nothing expanded"; PIDs are > 0).
+    var expandedPid by rememberSaveable { mutableStateOf(-1L) }
+    // Default order is by system memory (PSS), descending (v1.9.4).
+    var procSortKey by rememberSaveable { mutableStateOf("MEM") }
     var procSortAsc by rememberSaveable { mutableStateOf(false) }
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(horizontal = 18.dp),
@@ -203,6 +206,17 @@ private fun SparkPulseDashboard(model: StatusViewModel = viewModel()) {
             }
         }
         item {
+            val memUsed = state.snapshot.memory.systemUsedGb
+            val memTotal = state.snapshot.memory.systemTotalGb
+            MetricTile(
+                "MEMORIA UNIFICATA",
+                if (memUsed != null && memTotal != null && memTotal > 0) "${(memUsed / memTotal * 100).toInt()}%" else "—",
+                Accent,
+                Modifier.fillMaxWidth(),
+                if (memUsed != null && memTotal != null) "${memUsed.oneDecimal()} / ${memTotal.oneDecimal()} GB" else "—"
+            )
+        }
+        item {
             SectionCard(title = "CPU · HEATMAP CORE", trailing = state.snapshot.cpu.count?.let { "$it CORE" } ?: "") {
                 CpuHeatmap(state.snapshot.cpu.perCore)
                 Spacer(Modifier.height(10.dp))
@@ -219,12 +233,14 @@ private fun SparkPulseDashboard(model: StatusViewModel = viewModel()) {
             }
         }
         item {
-            SectionCard(title = "MEMORIA UNIFICATA", trailing = state.snapshot.memory.unifiedUsedGb?.let { used ->
-                state.snapshot.memory.unifiedTotalGb?.let { total -> "${used.oneDecimal()} / ${total.oneDecimal()} GB" }
-            } ?: "DATI NON DISPONIBILI") {
-                val used = state.snapshot.memory.unifiedUsedGb
-                val total = state.snapshot.memory.unifiedTotalGb
-                val fraction = if (used != null && total != null && total > 0) (used / total).toFloat().coerceIn(0f, 1f) else 0f
+            val mem = state.snapshot.memory
+            val used = mem.systemUsedGb
+            val total = mem.systemTotalGb
+            val fraction = if (used != null && total != null && total > 0) (used / total).toFloat().coerceIn(0f, 1f) else 0f
+            SectionCard(
+                title = "MEMORIA UNIFICATA",
+                trailing = if (used != null && total != null) "${used.oneDecimal()} / ${total.oneDecimal()} GB" else "DATI NON DISPONIBILI"
+            ) {
                 Box(Modifier.fillMaxWidth().height(12.dp).background(PanelRaised, RoundedCornerShape(8.dp))) {
                     Box(
                         Modifier.fillMaxWidth(fraction).height(12.dp).background(
@@ -237,11 +253,40 @@ private fun SparkPulseDashboard(model: StatusViewModel = viewModel()) {
                     )
                 }
                 Spacer(Modifier.height(12.dp))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    SmallStat("RAM", state.snapshot.memory.ramUsedGb, state.snapshot.memory.ramTotalGb)
-                    SmallStat("GPU", state.snapshot.memory.vramUsedGb, null)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    SmallStat("USATA SISTEMA", used, total)
                     Text("${(fraction * 100).toInt()}%", color = TextMain, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 }
+                Spacer(Modifier.height(14.dp))
+                Text(
+                    "SCOMPOSIZIONE · chi occupa la memoria (deve quadrare col totale usato)",
+                    color = TextMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold
+                )
+                Spacer(Modifier.height(8.dp))
+                BreakdownRow("Processi mostrati (top ${mem.systemProcsCount ?: "—"} per PSS)", gbLabel(mem.systemProcsSumGb))
+                BreakdownRow("Resto — altri processi · kernel · cache", gbLabel(mem.systemOtherGb))
+                BreakdownRow("= Memoria di sistema usata", gbLabel(used), emphasize = true)
+                run {
+                    val delta = if (used != null && mem.systemProcsSumGb != null && mem.systemOtherGb != null)
+                        kotlin.math.abs(mem.systemProcsSumGb + mem.systemOtherGb - used) else null
+                    val tol = mem.reconcileToleranceGb
+                    Text(
+                        "Riconciliazione: processi + resto = usata" +
+                            (delta?.let { " · Δ ${gbLabel(it)}" } ?: "") +
+                            (tol?.let { " (tolleranza ${it.oneDecimal()} GB)" } ?: ""),
+                        color = if (delta != null && tol != null && delta <= tol) Mint else Amber,
+                        fontSize = 10.sp, modifier = Modifier.padding(top = 6.dp)
+                    )
+                }
+                Spacer(Modifier.height(14.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text("VRAM ATTRIBUITA GPU", color = TextMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    Text(gbLabel(mem.vramUsedGb), color = Amber, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                }
+                Text(
+                    "Su GB10 la memoria è unificata: la VRAM attribuita ai processi compute e' DENTRO la memoria di sistema, non un blocco a parte — non va sommata al totale.",
+                    color = TextMuted, fontSize = 10.sp, modifier = Modifier.padding(top = 4.dp)
+                )
             }
         }
         item {
@@ -321,7 +366,7 @@ private fun SparkPulseDashboard(model: StatusViewModel = viewModel()) {
                 Spacer(Modifier.height(12.dp))
                 TelemetryChart("GPU POWER", state.history, { it.gpuPowerW }, { it.gpuPowerWMin }, { it.gpuPowerWMax }, "W", Blue, null, state.historyStartSeconds, state.historyEndSeconds, state.windowSeconds)
                 Spacer(Modifier.height(12.dp))
-                TelemetryChart("UMA USATA", state.history, { it.unifiedUsedGb }, { it.unifiedUsedGbMin }, { it.unifiedUsedGbMax }, "GB", Blue, null, state.historyStartSeconds, state.historyEndSeconds, state.windowSeconds)
+                TelemetryChart("MEMORIA UNIFICATA", state.history, { it.unifiedUsedGb }, { it.unifiedUsedGbMin }, { it.unifiedUsedGbMax }, "GB", Blue, null, state.historyStartSeconds, state.historyEndSeconds, state.windowSeconds)
                 Spacer(Modifier.height(12.dp))
                 TelemetryChart("RETE RX", state.history, { it.netRxBps?.div(1_000_000.0) }, { it.netRxBpsMin?.div(1_000_000.0) }, { it.netRxBpsMax?.div(1_000_000.0) }, "MB/s", Mint, null, state.historyStartSeconds, state.historyEndSeconds, state.windowSeconds)
                 Spacer(Modifier.height(12.dp))
@@ -401,7 +446,7 @@ private fun SparkPulseDashboard(model: StatusViewModel = viewModel()) {
                 }
                 val sortedProcs = state.snapshot.topProcesses.let { list ->
                     val sorted = when (procSortKey) {
-                        "MEM" -> list.sortedBy { it.rssMb ?: -1.0 }
+                        "MEM" -> list.sortedBy { it.systemMemGb ?: it.memoryGb ?: (it.rssMb?.div(1024.0)) ?: -1.0 }
                         "VRAM" -> list.sortedBy { p -> state.snapshot.gpuProcesses.firstOrNull { it.pid == p.pid }?.vramMib ?: -1.0 }
                         "NOME" -> list.sortedBy { (it.name ?: "").lowercase() }
                         "PID" -> list.sortedBy { it.pid ?: -1L }
@@ -412,23 +457,25 @@ private fun SparkPulseDashboard(model: StatusViewModel = viewModel()) {
                 if (sortedProcs.isEmpty()) {
                     Text("Nessun processo", color = TextMuted, fontSize = 14.sp)
                 } else sortedProcs.forEachIndexed { index, process ->
-                    val expanded = expandedPid != null && expandedPid == process.pid
+                    val expanded = process.pid != null && expandedPid == process.pid
                     Column(
                         Modifier.fillMaxWidth()
-                            .clickable { expandedPid = if (expanded) null else process.pid }
+                            .clickable { expandedPid = if (expanded) -1L else (process.pid ?: -1L) }
                             .padding(vertical = 5.dp)
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(if (index < 9) "0${index + 1}" else "${index + 1}", color = Mint, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(end = 12.dp))
                             Text(process.name ?: "Processo senza nome", color = TextMain, fontSize = 14.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                             process.cpuPercent?.let { Text("${it.oneDecimal()}% CPU · ", color = TextMuted, fontSize = 13.sp) }
-                            Text(process.rssMb?.let { "${it.toInt()} MB" } ?: (process.memoryGb?.let { "${it.oneDecimal()} GB" } ?: "—"), color = TextMuted, fontSize = 13.sp)
+                            Text(systemMemLabel(process.systemMemGb, process.rssMb), color = TextMuted, fontSize = 13.sp)
                             Text(if (expanded) " ▴" else " ▾", color = TextMuted, fontSize = 13.sp)
                         }
                         if (expanded) {
                             Text(
                                 "PID ${process.pid ?: "—"} · PPID ${process.ppid ?: "—"} · USER ${process.user ?: "—"}\n" +
-                                    "CPU ${process.cpuPercent?.oneDecimal() ?: "—"}% · MEM ${process.memPercent?.oneDecimal() ?: "—"}% · RSS ${process.rssMb?.let { "${it.toInt()} MB" } ?: "—"} · ATTIVO DA ${process.elapsedSeconds?.let { formatElapsed(it) } ?: "—"}" +
+                                    "CPU ${process.cpuPercent?.oneDecimal() ?: "—"}% · MEM ${process.memPercent?.oneDecimal() ?: "—"}% · " +
+                                    "RSS ${process.rssMb?.let { "${it.toInt()} MB" } ?: "—"} · PSS ${process.pssMb?.let { "${it.toInt()} MB" } ?: "—"} · " +
+                                    "ATTIVO DA ${process.elapsedSeconds?.let { formatElapsed(it) } ?: "—"}" +
                                     (state.snapshot.gpuProcesses.firstOrNull { it.pid == process.pid }?.vramMib?.let { "\nVRAM GPU ${if (it >= 1024) "${(it / 1024.0).oneDecimal()} GB" else "${it.toInt()} MB"}" } ?: ""),
                                 color = TextMuted, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp)
                             )
@@ -681,6 +728,25 @@ private fun SmallStat(label: String, used: Double?, total: Double?, unit: String
     }
 }
 
+/** Label / value row used by the memory breakdown. */
+@Composable
+private fun BreakdownRow(label: String, value: String, emphasize: Boolean = false) {
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 3.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            label,
+            color = if (emphasize) TextMain else TextMuted,
+            fontSize = 11.sp,
+            fontWeight = if (emphasize) FontWeight.Bold else FontWeight.Normal,
+            modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis
+        )
+        Text(value, color = TextMain, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
 @Composable
 private fun ConnectionBadge(connection: ConnectionState, demo: Boolean) {
     val tint = when {
@@ -696,6 +762,16 @@ private fun ConnectionBadge(connection: ConnectionState, demo: Boolean) {
         else -> "OFFLINE"
     }
     StatusPill(label, tint)
+}
+
+private fun gbLabel(gb: Double?): String = gb?.let { "${it.oneDecimal()} GB" } ?: "—"
+
+/** Per-process system memory label: PSS-based when available, else RSS. */
+private fun systemMemLabel(systemMemGb: Double?, rssMb: Double?): String = when {
+    systemMemGb != null && systemMemGb >= 1.0 -> "${systemMemGb.oneDecimal()} GB"
+    systemMemGb != null -> "${(systemMemGb * 1024).toInt()} MB"
+    rssMb != null -> "${rssMb.toInt()} MB"
+    else -> "—"
 }
 
 private fun Double.oneDecimal(): String = String.format(Locale.ROOT, "%.1f", this)
