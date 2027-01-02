@@ -202,7 +202,9 @@ private fun SparkPulseDashboard(model: StatusViewModel = viewModel(), hostSlot: 
             ) {
                 Column {
                     Text("SPARKPULSE", color = Accent, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
-                    GradientTitle("DGX Spark", fontSize = 30)
+                    // The heading names the host being viewed, not the DGX:
+                    // the Windows tab must not carry a DGX label.
+                    GradientTitle(if (hostSlot == PulseConfig.WINDOWS) "Windows PC" else "DGX Spark", fontSize = 30)
                 }
                 ConnectionBadge(state.connection, state.demoMode)
             }
