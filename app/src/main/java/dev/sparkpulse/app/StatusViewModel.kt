@@ -93,6 +93,8 @@ class StatusViewModel(
 
     private fun refreshModelsInternal(clearMessage: Boolean) {
         if (state.value.demoMode) return
+        // A host without a model router has nothing to poll: do not hammer it.
+        if (!state.value.snapshot.capabilities.modelRouter) return
         lastModelsRefreshAtMillis = System.currentTimeMillis()
         viewModelScope.launch {
             val host = state.value.host

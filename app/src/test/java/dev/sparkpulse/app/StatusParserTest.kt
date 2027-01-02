@@ -1,6 +1,7 @@
 package dev.sparkpulse.app
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -148,6 +149,42 @@ class StatusParserTest {
         assertNull(p.cpuPercentTotal)
         assertNull(p.cpuCores)
         assertEquals(50.0, p.cpuPercent!!, 0.0)
+    }
+
+    @Test
+    fun capabilitiesDefaultToTrueWhenServerOmitsThem() {
+        val status = StatusParser.parse("""{"host":"dgx"}""")
+        val c = status.capabilities
+        assertTrue(c.unifiedMemory)
+        assertTrue(c.vramReconciliation)
+        assertTrue(c.modelRouter)
+        assertTrue(c.processPss)
+        assertTrue(c.cpuTemp)
+    }
+
+    @Test
+    fun parsesWindowsCapabilities() {
+        val status = StatusParser.parse(
+            """
+            {"host_kind": "windows",
+             "capabilities": {"unified_memory": false, "vram_reconciliation": false,
+                              "model_router": false, "process_pss": false, "cpu_temp": false}}
+            """.trimIndent()
+        )
+        val c = status.capabilities
+        assertFalse(c.unifiedMemory)
+        assertFalse(c.vramReconciliation)
+        assertFalse(c.modelRouter)
+        assertFalse(c.processPss)
+        assertFalse(c.cpuTemp)
+    }
+
+    @Test
+    fun partialCapabilityBlockKeepsTheRestTrue() {
+        val status = StatusParser.parse("""{"capabilities": {"unified_memory": false}}""")
+        val c = status.capabilities
+        assertFalse(c.unifiedMemory)
+        assertTrue(c.modelRouter)
     }
 
     @Test

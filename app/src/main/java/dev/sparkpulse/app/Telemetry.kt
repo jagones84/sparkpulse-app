@@ -9,6 +9,9 @@ data class TelemetryPoint(
     val gpuUtilization: Double? = null,
     val gpuTemperatureC: Double? = null,
     val unifiedUsedGb: Double? = null,
+    // Plain system-memory series: the Windows agent has no unified memory,
+    // so its memory chart reads this instead of unifiedUsedGb.
+    val systemUsedGb: Double? = null,
     val cpuUtilization: Double? = null,
     val cpuTemperatureC: Double? = null,
     val gpuPowerW: Double? = null,
@@ -24,6 +27,8 @@ data class TelemetryPoint(
     val gpuTemperatureCMax: Double? = null,
     val unifiedUsedGbMin: Double? = null,
     val unifiedUsedGbMax: Double? = null,
+    val systemUsedGbMin: Double? = null,
+    val systemUsedGbMax: Double? = null,
     val cpuUtilizationMin: Double? = null,
     val cpuUtilizationMax: Double? = null,
     val cpuTemperatureCMin: Double? = null,
@@ -82,6 +87,8 @@ object TelemetryParser {
                     ?: memory.optDoubleValue("uma_used_gb")
                     ?: sample.optDoubleValue("unified_used_gb")
                     ?: sample.optDoubleValue("uma_used_gb"),
+                systemUsedGb = memory.optDoubleValue("system_used_gb")
+                    ?: memory.optDoubleValue("ram_used_gb"),
                 cpuUtilization = cpu.optDoubleValue("util"),
                 cpuTemperatureC = cpu.optDoubleValue("temp_c"),
                 gpuPowerW = gpu.optDoubleValue("power_w"),
@@ -95,6 +102,8 @@ object TelemetryParser {
                 gpuTemperatureCMax = gpu.optDoubleValue("temp_max"),
                 unifiedUsedGbMin = memory.optDoubleValue("unified_used_gb_min"),
                 unifiedUsedGbMax = memory.optDoubleValue("unified_used_gb_max"),
+                systemUsedGbMin = memory.optDoubleValue("system_used_gb_min"),
+                systemUsedGbMax = memory.optDoubleValue("system_used_gb_max"),
                 cpuUtilizationMin = cpu.optDoubleValue("util_min"),
                 cpuUtilizationMax = cpu.optDoubleValue("util_max"),
                 cpuTemperatureCMin = cpu.optDoubleValue("temp_c_min"),

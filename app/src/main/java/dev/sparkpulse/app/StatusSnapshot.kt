@@ -7,6 +7,10 @@ import org.json.JSONObject
 data class StatusSnapshot(
     val timestamp: Long? = null,
     val host: String? = null,
+    // What the host can actually report. The DGX server omits this block, so
+    // every flag defaults to true and its UI is unchanged; the Windows agent
+    // sets the flags it cannot satisfy, and the UI degrades honestly.
+    val capabilities: Capabilities = Capabilities(),
     val gpu: GpuStatus = GpuStatus(),
     val memory: MemoryStatus = MemoryStatus(),
     val model: ModelStatus = ModelStatus(),
@@ -18,6 +22,20 @@ data class StatusSnapshot(
     val network: IoRates = IoRates(),
     val disk: DiskStatus = DiskStatus(),
     val system: SystemInfo = SystemInfo()
+)
+
+/**
+ * What a host can report. Absent block -> all true (the DGX contract).
+ * The Windows agent sets a flag to false for anything it genuinely cannot
+ * measure, and the shared UI then shows "not available" instead of a number
+ * borrowed from the other host.
+ */
+data class Capabilities(
+    val unifiedMemory: Boolean = true,
+    val vramReconciliation: Boolean = true,
+    val modelRouter: Boolean = true,
+    val processPss: Boolean = true,
+    val cpuTemp: Boolean = true
 )
 
 data class CpuStatus(
@@ -143,6 +161,7 @@ object StatusParser {
         StatusSnapshot(
             timestamp = root.optLongOrNull("ts"),
             host = root.optStringOrNull("host"),
+            capabilities = root.optJSONObject("capabilities").toCapabilities(),
             cpu = CpuStatus(
                 utilization = cpu.optDoubleOrNull("util"),
                 perCore = perCore,
@@ -209,6 +228,18 @@ object StatusParser {
 
     private fun JSONObject.objectOrEmpty(key: String): JSONObject =
         optJSONObject(key) ?: JSONObject()
+
+    /** Absent block -> all capabilities true (DGX contract, unchanged UI). */
+    private fun JSONObject?.toCapabilities(): Capabilities {
+        if (this == null) return Capabilities()
+        return Capabilities(
+            unifiedMemory = optBooleanOrNull("unified_memory") ?: true,
+            vramReconciliation = optBooleanOrNull("vram_reconciliation") ?: true,
+            modelRouter = optBooleanOrNull("model_router") ?: true,
+            processPss = optBooleanOrNull("process_pss") ?: true,
+            cpuTemp = optBooleanOrNull("cpu_temp") ?: true
+        )
+    }
 
     private fun JSONObject.optDoubleOrNull(key: String): Double? {
         if (!has(key) || isNull(key)) return null

@@ -11,12 +11,21 @@ server address you enter.
 
 **PULSE — live telemetry** (parity with the NVIDIA Sync resource monitor)
 
-- GPU utilisation / temperature / power, unified memory (used % + GB), swap
-- **Unified memory reconciled**: system memory is broken down as the
+A **DGX SPARK | WINDOWS PC** switch picks the host. Both hosts render through
+the **same** cards and charts — one dashboard, two data sources — and each
+host keeps its own persisted address (`host:port` is honoured, so the Windows
+agent on another port just works). A host advertises what it can measure and
+anything it cannot is shown as **not available**, never as a number copied
+from the other host.
+
+- GPU utilisation / temperature / power, memory (used % + GB), swap
+- **Memory reconciled**: system memory is broken down as the
   reported processes (PSS) + an explicit rest bucket (other processes /
   kernel / cache) that must add up to the used total; VRAM attributed to
-  GPU compute processes is shown as a **distinct**, non-additive figure
-- CPU utilisation with **per-core heatmap** (all 20 GB10 cores), CPU
+  GPU compute processes is shown as a **distinct**, non-additive figure.
+  On a host without unified memory the same card is titled system memory and
+  the unification notes are hidden
+- CPU utilisation with **per-core heatmap** (every core the host reports), CPU
   temperature and frequency, load average
 - Charts for CPU, GPU, temperatures, power, **unified memory**, network
   RX/TX, disk R/W

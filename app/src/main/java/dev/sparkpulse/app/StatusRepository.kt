@@ -5,10 +5,20 @@ import java.net.URL
 import org.json.JSONObject
 
 class StatusRepository {
+    /**
+     * The configured host may carry its own port (`host:port`). When it does
+     * not, default to the DGX port 8787; the Windows agent is reached by
+     * typing its port explicitly, so one host field serves both.
+     */
+    internal fun baseUrl(host: String): String {
+        val normalized = host.trim().removePrefix("http://").removePrefix("https://").trimEnd('/')
+        require(normalized.isNotBlank()) { "Host is empty" }
+        val authority = if (normalized.contains(':')) normalized else "$normalized:8787"
+        return "http://$authority"
+    }
+
     fun fetch(host: String): StatusSnapshot {
-        val normalizedHost = host.trim().removePrefix("http://").removePrefix("https://").trimEnd('/')
-        require(normalizedHost.isNotBlank()) { "Host is empty" }
-        val connection = URL("http://$normalizedHost:8787/status.json").openConnection() as HttpURLConnection
+        val connection = URL("${baseUrl(host)}/status.json").openConnection() as HttpURLConnection
         return try {
             connection.connectTimeout = 4_000
             connection.readTimeout = 4_000
@@ -42,9 +52,7 @@ class StatusRepository {
         body: String? = null,
         parse: (String) -> T
     ): T {
-        val normalizedHost = host.trim().removePrefix("http://").removePrefix("https://").trimEnd('/')
-        require(normalizedHost.isNotBlank()) { "Host is empty" }
-        val connection = URL("http://$normalizedHost:8787$path").openConnection() as HttpURLConnection
+        val connection = URL("${baseUrl(host)}$path").openConnection() as HttpURLConnection
         return try {
             connection.connectTimeout = 4_000
             connection.readTimeout = 4_000

@@ -94,33 +94,62 @@ class MainActivity : ComponentActivity() {
 }
 
 /** On-device persistence for the one piece of user data the app needs:
- *  the SparkPulse server host. Nothing personal is compiled into the app. */
+ *  the SparkPulse server hosts (the DGX box and the Windows PC). Nothing
+ *  personal is compiled into the app. */
 object PulseConfig {
+    const val DGX = "dgx"
+    const val WINDOWS = "windows"
+
     private const val PREFS = "sparkpulse"
-    private const val KEY_HOST = "server_host"
 
-    fun host(context: android.content.Context): String? =
-        context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
-            .getString(KEY_HOST, null)?.takeIf { it.isNotBlank() }
+    private fun key(slot: String) = if (slot == WINDOWS) "server_host_windows" else "server_host"
 
-    fun save(context: android.content.Context, host: String) {
+    fun host(context: android.content.Context, slot: String): String? =
         context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
-            .edit().putString(KEY_HOST, host.trim()).apply()
+            .getString(key(slot), null)?.takeIf { it.isNotBlank() }
+
+    fun save(context: android.content.Context, slot: String, host: String) {
+        context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
+            .edit().putString(key(slot), host.trim()).apply()
     }
 }
 
 @Composable
 private fun SparkPulseRoot() {
-    val dashModel: StatusViewModel = viewModel()
+    // One poller per host: the same composables render whichever is selected,
+    // so the Windows tab is the DGX dashboard, not a second implementation.
+    val dgxModel: StatusViewModel = viewModel(key = "dgx")
+    val winModel: StatusViewModel = viewModel(key = "windows")
     val chatModel: ChatViewModel = viewModel()
+    val context = LocalContext.current
+    LaunchedEffect(Unit) {
+        PulseConfig.host(context, PulseConfig.DGX)?.let { if (dgxModel.state.value.host != it) dgxModel.setHost(it) }
+        PulseConfig.host(context, PulseConfig.WINDOWS)?.let { if (winModel.state.value.host != it) winModel.setHost(it) }
+    }
     var tab by rememberSaveable { mutableStateOf(0) }
+    var hostSlot by rememberSaveable { mutableStateOf(PulseConfig.DGX) }
+    val activeModel = if (hostSlot == PulseConfig.WINDOWS) winModel else dgxModel
     Column(Modifier.fillMaxSize()) {
         SparkTabBar(tab) { tab = it }
+        if (tab == 0) HostBar(hostSlot) { hostSlot = it }
         Box(Modifier.weight(1f)) {
             when (tab) {
-                1 -> ChatScreen(host = dashModel.state.value.host, model = chatModel)
-                else -> SparkPulseDashboard(dashModel)
+                1 -> ChatScreen(host = dgxModel.state.value.host, model = chatModel)
+                else -> SparkPulseDashboard(activeModel, hostSlot)
             }
+        }
+    }
+}
+
+/** DGX | WINDOWS switch; the selected host drives the whole PULSE tab. */
+@Composable
+private fun HostBar(current: String, onSelect: (String) -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        listOf(PulseConfig.DGX to "DGX SPARK", PulseConfig.WINDOWS to "WINDOWS PC").forEach { (slot, label) ->
+            AccentPill(text = label, selected = current == slot, onClick = { onSelect(slot) }, modifier = Modifier.weight(1f))
         }
     }
 }
@@ -147,12 +176,10 @@ private fun SparkTabBar(current: Int, onSelect: (Int) -> Unit) {
 }
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SparkPulseDashboard(model: StatusViewModel = viewModel()) {
+private fun SparkPulseDashboard(model: StatusViewModel = viewModel(), hostSlot: String = PulseConfig.DGX) {
     val context = LocalContext.current
     val state = model.state.value
-    LaunchedEffect(Unit) {
-        PulseConfig.host(context)?.let { saved -> if (saved != state.host) model.setHost(saved) }
-    }
+    val caps = state.snapshot.capabilities
     var hostInput by remember(state.host) { mutableStateOf(state.host) }
     var modelToConfirm by remember { mutableStateOf<ModelOption?>(null) }
     var rangeMenuOpen by remember { mutableStateOf(false) }
@@ -210,7 +237,7 @@ private fun SparkPulseDashboard(model: StatusViewModel = viewModel()) {
             val memUsed = state.snapshot.memory.systemUsedGb
             val memTotal = state.snapshot.memory.systemTotalGb
             MetricTile(
-                "UNIFIED MEMORY",
+                if (caps.unifiedMemory) "UNIFIED MEMORY" else "SYSTEM MEMORY",
                 if (memUsed != null && memTotal != null && memTotal > 0) "${(memUsed / memTotal * 100).toInt()}%" else "—",
                 Accent,
                 Modifier.fillMaxWidth(),
@@ -227,10 +254,12 @@ private fun SparkPulseDashboard(model: StatusViewModel = viewModel()) {
                     SmallStat("LOAD 15M", state.snapshot.cpu.load.getOrNull(2), null, "")
                     SmallStat("GPU CLOCK", state.snapshot.gpu.clockMhz?.toInt()?.toDouble(), null, "MHz")
                 }
-                Text(
-                    "GPU clock near-fixed on GB10 (driver) · max ${state.snapshot.gpu.clockMaxMhz?.toInt() ?: "—"} MHz",
-                    color = TextMuted, fontSize = 10.sp, modifier = Modifier.padding(top = 6.dp)
-                )
+                if (caps.unifiedMemory) {
+                    Text(
+                        "GPU clock near-fixed on GB10 (driver) · max ${state.snapshot.gpu.clockMaxMhz?.toInt() ?: "—"} MHz",
+                        color = TextMuted, fontSize = 10.sp, modifier = Modifier.padding(top = 6.dp)
+                    )
+                }
             }
         }
         item {
@@ -239,7 +268,7 @@ private fun SparkPulseDashboard(model: StatusViewModel = viewModel()) {
             val total = mem.systemTotalGb
             val fraction = if (used != null && total != null && total > 0) (used / total).toFloat().coerceIn(0f, 1f) else 0f
             SectionCard(
-                title = "UNIFIED MEMORY",
+                title = if (caps.unifiedMemory) "UNIFIED MEMORY" else "SYSTEM MEMORY",
                 trailing = if (used != null && total != null) "${used.oneDecimal()} / ${total.oneDecimal()} GB" else "NO DATA"
             ) {
                 Box(Modifier.fillMaxWidth().height(10.dp).background(PanelRaised, RoundedCornerShape(6.dp))) {
@@ -277,16 +306,19 @@ private fun SparkPulseDashboard(model: StatusViewModel = viewModel()) {
                     Text("GPU-ATTRIBUTED VRAM", color = TextMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                     Text(gbLabel(mem.vramUsedGb), color = Amber, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 }
-                Text(
-                    "On GB10 VRAM is part of unified memory — not additive.",
-                    color = TextMuted, fontSize = 10.sp, modifier = Modifier.padding(top = 2.dp)
-                )
+                if (caps.unifiedMemory) {
+                    Text(
+                        "On GB10 VRAM is part of unified memory — not additive.",
+                        color = TextMuted, fontSize = 10.sp, modifier = Modifier.padding(top = 2.dp)
+                    )
+                }
             }
         }
         item {
-            SectionCard(title = "LOADED MODEL", trailing = state.snapshot.model.vramGb?.let { "${it.oneDecimal()} GB" } ?: "") {
+            SectionCard(title = "LOADED MODEL", trailing = if (caps.modelRouter) state.snapshot.model.vramGb?.let { "${it.oneDecimal()} GB" } ?: "" else "") {
                 Text(
                     text = when {
+                        !caps.modelRouter -> "Not available on this host"
                         state.snapshot.model.loaded == false -> "No active model"
                         state.snapshot.model.name != null -> state.snapshot.model.name
                         state.snapshot.model.loaded == true -> "Model active"
@@ -295,12 +327,14 @@ private fun SparkPulseDashboard(model: StatusViewModel = viewModel()) {
                     color = TextMain, fontSize = 20.sp, fontWeight = FontWeight.SemiBold,
                     maxLines = 2, overflow = TextOverflow.Ellipsis
                 )
-                if (state.snapshot.model.pid != null) Text("PID ${state.snapshot.model.pid}", color = TextMuted, fontSize = 12.sp)
+                if (state.snapshot.model.pid != null && caps.modelRouter) Text("PID ${state.snapshot.model.pid}", color = TextMuted, fontSize = 12.sp)
             }
         }
         item {
             SectionCard(title = "MODELS", trailing = if (state.modelCommandInProgress) "SWITCHING" else "") {
-                if (state.models.isEmpty()) {
+                if (!caps.modelRouter) {
+                    Text("Not available on this host — no model router", color = TextMuted, fontSize = 13.sp)
+                } else if (state.models.isEmpty()) {
                     Text("Model list unavailable", color = TextMuted, fontSize = 13.sp)
                 } else state.models.forEach { option ->
                     Row(
@@ -314,13 +348,15 @@ private fun SparkPulseDashboard(model: StatusViewModel = viewModel()) {
                         if (!option.loaded) Text("›", color = Mint, fontSize = 22.sp)
                     }
                 }
-                Button(onClick = model::refreshModels, enabled = !state.demoMode, modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.buttonColors(containerColor = PanelRaised, contentColor = TextMain)) {
-                    Text("REFRESH MODELS")
-                }
-                state.modelCommandMessage?.let {
-                    Text(it, color = if (it.contains("failed", true) || it.contains("Error", true)) Coral else Mint,
-                        fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+                if (caps.modelRouter) {
+                    Button(onClick = model::refreshModels, enabled = !state.demoMode, modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColors(containerColor = PanelRaised, contentColor = TextMain)) {
+                        Text("REFRESH MODELS")
+                    }
+                    state.modelCommandMessage?.let {
+                        Text(it, color = if (it.contains("failed", true) || it.contains("Error", true)) Coral else Mint,
+                            fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+                    }
                 }
             }
         }
@@ -360,7 +396,14 @@ private fun SparkPulseDashboard(model: StatusViewModel = viewModel()) {
                 Spacer(Modifier.height(12.dp))
                 TelemetryChart("GPU POWER", state.history, { it.gpuPowerW }, { it.gpuPowerWMin }, { it.gpuPowerWMax }, "W", Blue, null, state.historyStartSeconds, state.historyEndSeconds, state.windowSeconds)
                 Spacer(Modifier.height(12.dp))
-                TelemetryChart("UNIFIED MEMORY", state.history, { it.unifiedUsedGb }, { it.unifiedUsedGbMin }, { it.unifiedUsedGbMax }, "GB", Blue, null, state.historyStartSeconds, state.historyEndSeconds, state.windowSeconds)
+                TelemetryChart(
+                    if (caps.unifiedMemory) "UNIFIED MEMORY" else "MEMORY",
+                    state.history,
+                    if (caps.unifiedMemory) ({ it.unifiedUsedGb }) else ({ it.systemUsedGb }),
+                    if (caps.unifiedMemory) ({ it.unifiedUsedGbMin }) else ({ it.systemUsedGbMin }),
+                    if (caps.unifiedMemory) ({ it.unifiedUsedGbMax }) else ({ it.systemUsedGbMax }),
+                    "GB", Blue, null, state.historyStartSeconds, state.historyEndSeconds, state.windowSeconds
+                )
                 Spacer(Modifier.height(12.dp))
                 TelemetryChart("NET RX", state.history, { it.netRxBps?.div(1_000_000.0) }, { it.netRxBpsMin?.div(1_000_000.0) }, { it.netRxBpsMax?.div(1_000_000.0) }, "MB/s", Mint, null, state.historyStartSeconds, state.historyEndSeconds, state.windowSeconds)
                 Spacer(Modifier.height(12.dp))
@@ -403,17 +446,22 @@ private fun SparkPulseDashboard(model: StatusViewModel = viewModel()) {
                             color = Amber, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     }
                     }
-                    val sumMib = state.snapshot.gpuProcesses.sumOf { it.vramMib ?: 0.0 }
-                    Spacer(Modifier.height(8.dp))
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Sum of compute processes", color = TextMuted, fontSize = 12.sp)
-                        Text(if (sumMib >= 1024) "${(sumMib / 1024.0).oneDecimal()} GB" else "${sumMib.toInt()} MB", color = TextMain, fontSize = 12.sp)
+                    // Reconciliation only where the host exposes per-process
+                    // VRAM (DGX). On Windows the driver gives no per-process
+                    // figure, so the rows would be meaningless.
+                    if (caps.vramReconciliation) {
+                        val sumMib = state.snapshot.gpuProcesses.sumOf { it.vramMib ?: 0.0 }
+                        Spacer(Modifier.height(8.dp))
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Sum of compute processes", color = TextMuted, fontSize = 12.sp)
+                            Text(if (sumMib >= 1024) "${(sumMib / 1024.0).oneDecimal()} GB" else "${sumMib.toInt()} MB", color = TextMain, fontSize = 12.sp)
+                        }
+                        Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("TOTAL ATTRIBUTED VRAM", color = TextMain, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                            Text(state.snapshot.memory.vramUsedGb?.let { "${it.oneDecimal()} GB" } ?: "—", color = Amber, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        }
                     }
-                    Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("TOTAL ATTRIBUTED VRAM", color = TextMain, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                        Text(state.snapshot.memory.vramUsedGb?.let { "${it.oneDecimal()} GB" } ?: "—", color = Amber, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                    }
-                    if (state.snapshot.gpuGraphicsProcesses.isNotEmpty()) {
+                    if (caps.unifiedMemory && state.snapshot.gpuGraphicsProcesses.isNotEmpty()) {
                         Text(
                             "Unattributed: ${state.snapshot.gpuGraphicsProcesses.joinToString(", ") { it.name ?: "?" }} — graphics/desktop share the same unified memory (GB10 exposes no separate FB total).",
                             color = TextMuted, fontSize = 10.sp, modifier = Modifier.padding(top = 8.dp)
@@ -488,7 +536,7 @@ private fun SparkPulseDashboard(model: StatusViewModel = viewModel()) {
                     keyboardActions = KeyboardActions(onDone = { model.setHost(hostInput) })
                 )
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Button(onClick = { model.setHost(hostInput); PulseConfig.save(context, hostInput) }, modifier = Modifier.weight(1f)) { Text("SAVE HOST") }
+                    Button(onClick = { model.setHost(hostInput); PulseConfig.save(context, hostSlot, hostInput) }, modifier = Modifier.weight(1f)) { Text("SAVE HOST") }
                     Button(
                         onClick = model::toggleDemoMode,
                         modifier = Modifier.weight(1f),

@@ -8,6 +8,25 @@ import org.junit.Test
 
 class TelemetryParserTest {
     @Test
+    fun parsesTheWindowsSystemMemorySeriesInsteadOfUnified() {
+        val history = TelemetryParser.parseHistory(
+            """
+            {"samples": [
+              {"ts": 1720000000, "memory": {"unified_used_gb": null,
+                                            "system_used_gb": 25.64,
+                                            "system_used_gb_min": 25.1,
+                                            "system_used_gb_max": 26.0}}
+            ]}
+            """.trimIndent()
+        )
+        assertEquals(1, history.size)
+        assertNull(history[0].unifiedUsedGb)
+        assertEquals(25.64, history[0].systemUsedGb!!, 0.0)
+        assertEquals(25.1, history[0].systemUsedGbMin!!, 0.0)
+        assertEquals(26.0, history[0].systemUsedGbMax!!, 0.0)
+    }
+
+    @Test
     fun parsesHistoryMetricsAndIgnoresSamplesWithMissingMetrics() {
         val history = TelemetryParser.parseHistory(
             """
