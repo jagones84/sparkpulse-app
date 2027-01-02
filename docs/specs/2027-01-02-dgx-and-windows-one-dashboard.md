@@ -1,4 +1,4 @@
-# SparkPulse v1.9.6 — DGX / Windows hosts, one dashboard (2027-01-02)
+# SparkPulse v1.9.7 — DGX / Windows hosts, one dashboard (2027-01-02)
 
 Invariants fixed here. Each is a behaviour the tests and the code guarantee.
 
@@ -67,11 +67,43 @@ host:
   desc → name → PID) are unchanged; GPU is a primary key only, never a
   tie-breaker, so the DGX order is untouched.
 
+## 6. Two separate memory charts on a dedicated-card host
+
+- The Windows agent's history samples `memory.vram_used_gb` **and**
+  `memory.vram_used_pct` alongside `memory.system_used_gb`, in the same ring /
+  minute-rollup / peak-preserving bucket rules as every other series.
+- The app plots, on a dedicated-memory host, **SYSTEM RAM** and **GPU VRAM**
+  as two charts from the same `TelemetryChart` component; a unified-memory
+  host keeps the single **UNIFIED MEMORY** chart. The chart choice follows
+  `unified_memory`, so the DGX is untouched.
+
+## 7. Per-process VRAM on Windows — measured, not usable
+
+`nvidia-smi --query-compute-apps` returns `N/A` for per-process VRAM on WDDM,
+and the documented alternative was measured on the target PC:
+
+- `Win32_PerfRawData_GPUPerformanceCounters_GPUProcessMemory` gives one
+  instance per `(pid, adapter LUID)`; instance names encode the PID
+  (`pid_<pid>_luid_<hi>_<lo>_phys_<n>`).
+- The NVIDIA adapter is identifiable (`GPUAdapterMemory.DedicatedUsage` matches
+  `nvidia-smi memory.used` exactly: 12114 MiB ≈ 11.84 GB).
+- **The per-process sum fails the sanity check**: summing `DedicatedUsage` per
+  PID over that adapter gives **43.6 GB against a 11.84 GB device total
+  (3.68×)**, one PID alone reports 30.4 GB on a 22.5 GB card, and that value
+  **grows over time** (30.41 → 30.98 GB in 20 s with the device total flat), so
+  it is a cumulative counter for some processes, not a current gauge.
+
+Therefore the source is not real data: **`top_procs[].vram_mib` is not emitted
+on Windows, the VRAM sort key stays hidden there** (no dead column), and the
+system-memory key keeps its `MEM` label (nothing to disambiguate it from). The
+measurement is recorded so a future driver/tooling can re-test it.
+
 ## Tests
 
 `StatusParserTest` (capabilities default / parsed / partial, dedicated VRAM
 counter, per-process GPU%), `TelemetryParserTest` (Windows system-memory
-series), `StatusRepositoryTest` (host:port rule), `ProcessSortTest` (GPU key,
-capability-gated keys), `ModelRefreshTest`. Agent side:
+series and the separate VRAM series), `StatusRepositoryTest` (host:port rule),
+`ProcessSortTest` (GPU key, capability-gated keys), `ModelRefreshTest`. Agent
+side:
 `test_windows_agent.py` (pmon parsing, `gpu_percent`, capabilities,
 `memory.total`).

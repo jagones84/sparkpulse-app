@@ -27,6 +27,30 @@ class TelemetryParserTest {
     }
 
     @Test
+    fun parsesTheSeparateVramSeriesAlongsideSystemRam() {
+        val history = TelemetryParser.parseHistory(
+            """
+            {"samples": [
+              {"ts": 1720000000, "memory": {"unified_used_gb": null,
+                                            "system_used_gb": 24.38, "system_used_gb_min": 24.0, "system_used_gb_max": 25.1,
+                                            "vram_used_gb": 11.4, "vram_used_gb_min": 10.9, "vram_used_gb_max": 12.1,
+                                            "vram_used_pct": 50.7, "vram_used_pct_min": 48.5, "vram_used_pct_max": 53.8}}
+            ]}
+            """.trimIndent()
+        )
+        assertEquals(1, history.size)
+        val p = history[0]
+        assertNull(p.unifiedUsedGb)
+        assertEquals(24.38, p.systemUsedGb!!, 0.0)
+        assertEquals(11.4, p.vramUsedGb!!, 0.0)
+        assertEquals(10.9, p.vramUsedGbMin!!, 0.0)
+        assertEquals(12.1, p.vramUsedGbMax!!, 0.0)
+        assertEquals(50.7, p.vramUsedPct!!, 0.0)
+        assertEquals(48.5, p.vramUsedPctMin!!, 0.0)
+        assertEquals(53.8, p.vramUsedPctMax!!, 0.0)
+    }
+
+    @Test
     fun parsesHistoryMetricsAndIgnoresSamplesWithMissingMetrics() {
         val history = TelemetryParser.parseHistory(
             """

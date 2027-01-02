@@ -29,8 +29,10 @@ from the other host.
   into one number; on a unified-memory host the single unified counter is kept
 - CPU utilisation with **per-core heatmap** (every core the host reports), CPU
   temperature and frequency, load average
-- Charts for CPU, GPU, temperatures, power, **unified memory**, network
-  RX/TX, disk R/W
+- Charts for CPU, GPU, temperatures, power, memory, network RX/TX, disk R/W.
+  On a **dedicated**-memory host the memory is plotted as **two separate
+  charts — SYSTEM RAM and GPU VRAM** — from the same chart component; on a
+  unified-memory host there is the single **UNIFIED MEMORY** chart
 - **Time ranges 5 min / 15 min / 1 h / 6 h / 24 h** from one compact dropdown;
   every chart is pinned to the selected window, peaks preserved (min–max
   envelope, no smoothing)

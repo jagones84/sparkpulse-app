@@ -413,14 +413,31 @@ private fun SparkPulseDashboard(model: StatusViewModel = viewModel(), hostSlot: 
                 Spacer(Modifier.height(12.dp))
                 TelemetryChart("GPU POWER", state.history, { it.gpuPowerW }, { it.gpuPowerWMin }, { it.gpuPowerWMax }, "W", Blue, null, state.historyStartSeconds, state.historyEndSeconds, state.windowSeconds)
                 Spacer(Modifier.height(12.dp))
-                TelemetryChart(
-                    if (caps.unifiedMemory) "UNIFIED MEMORY" else "MEMORY",
-                    state.history,
-                    if (caps.unifiedMemory) ({ it.unifiedUsedGb }) else ({ it.systemUsedGb }),
-                    if (caps.unifiedMemory) ({ it.unifiedUsedGbMin }) else ({ it.systemUsedGbMin }),
-                    if (caps.unifiedMemory) ({ it.unifiedUsedGbMax }) else ({ it.systemUsedGbMax }),
-                    "GB", Blue, null, state.historyStartSeconds, state.historyEndSeconds, state.windowSeconds
-                )
+                if (caps.unifiedMemory) {
+                    TelemetryChart(
+                        "UNIFIED MEMORY",
+                        state.history,
+                        { it.unifiedUsedGb }, { it.unifiedUsedGbMin }, { it.unifiedUsedGbMax },
+                        "GB", Blue, null, state.historyStartSeconds, state.historyEndSeconds, state.windowSeconds
+                    )
+                } else {
+                    // Dedicated memory: system RAM and the card's VRAM are two
+                    // independent series, so they get two separate charts from
+                    // the same component.
+                    TelemetryChart(
+                        "SYSTEM RAM",
+                        state.history,
+                        { it.systemUsedGb }, { it.systemUsedGbMin }, { it.systemUsedGbMax },
+                        "GB", Blue, null, state.historyStartSeconds, state.historyEndSeconds, state.windowSeconds
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    TelemetryChart(
+                        "GPU VRAM",
+                        state.history,
+                        { it.vramUsedGb }, { it.vramUsedGbMin }, { it.vramUsedGbMax },
+                        "GB", Amber, null, state.historyStartSeconds, state.historyEndSeconds, state.windowSeconds
+                    )
+                }
                 Spacer(Modifier.height(12.dp))
                 TelemetryChart("NET RX", state.history, { it.netRxBps?.div(1_000_000.0) }, { it.netRxBpsMin?.div(1_000_000.0) }, { it.netRxBpsMax?.div(1_000_000.0) }, "MB/s", Mint, null, state.historyStartSeconds, state.historyEndSeconds, state.windowSeconds)
                 Spacer(Modifier.height(12.dp))
