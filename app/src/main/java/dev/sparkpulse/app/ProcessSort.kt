@@ -50,6 +50,14 @@ object ProcessSort {
         }
     }
 
+    /**
+     * Header label for a key on a host. The system-memory key reads MEM on a
+     * unified-memory host and **RAM** where the host also reports a separate
+     * per-process VRAM, so the two memory columns can never be confused.
+     */
+    fun label(key: String, separateVram: Boolean): String =
+        if (key == MEM && separateVram) "RAM" else key
+
     private fun cpu(p: GpuProcess): Double = p.cpuPercentTotal ?: p.cpuPercent ?: -1.0
 
     private fun gpu(p: GpuProcess): Double = p.gpuPercent ?: -1.0

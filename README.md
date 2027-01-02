@@ -45,7 +45,9 @@ from the other host.
   command line**; the expanded row stays open across auto-refresh. Only the
   keys a host can fill are offered — the **GPU** key appears where a real
   per-process GPU figure exists (`nvidia-smi pmon`, Windows), the **VRAM** key
-  where per-process VRAM exists (DGX), so a host never shows a dead column
+  where per-process VRAM exists, so a host never shows a dead column. Where a
+  separate VRAM column is present the system-memory key is labelled **RAM**
+  (it stays MEM on the unified-memory DGX)
 - Process CPU is a **share of the whole machine** (`cpu_percent_total`), with
   the core-equivalents as detail (`10.1% · ≈2.0 core`) — same convention as
   the CPU tile and charts; the app never shows the raw per-core figure

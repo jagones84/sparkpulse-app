@@ -156,7 +156,7 @@ class StatusParserTest {
         val status = StatusParser.parse("""{"host":"dgx"}""")
         val c = status.capabilities
         assertTrue(c.unifiedMemory)
-        assertTrue(c.vramReconciliation)
+        assertTrue(c.processVram)
         assertTrue(c.modelRouter)
         assertTrue(c.processPss)
         assertTrue(c.cpuTemp)
@@ -168,14 +168,14 @@ class StatusParserTest {
         val status = StatusParser.parse(
             """
             {"host_kind": "windows",
-             "capabilities": {"unified_memory": false, "vram_reconciliation": false,
+             "capabilities": {"unified_memory": false, "process_vram": true,
                               "model_router": false, "process_pss": false, "cpu_temp": false,
                               "process_gpu": true}}
             """.trimIndent()
         )
         val c = status.capabilities
         assertFalse(c.unifiedMemory)
-        assertFalse(c.vramReconciliation)
+        assertTrue(c.processVram)
         assertFalse(c.modelRouter)
         assertFalse(c.processPss)
         assertFalse(c.cpuTemp)
@@ -213,6 +213,21 @@ class StatusParserTest {
         val byName = status.topProcesses.associateBy { it.name }
         assertEquals(57.0, byName["game.exe"]!!.gpuPercent!!, 0.0)
         assertNull(byName["idle.exe"]!!.gpuPercent)
+    }
+
+    @Test
+    fun parsesPerProcessVramAndLeavesItNullWhenAbsent() {
+        val status = StatusParser.parse(
+            """
+            {"top_procs": [
+              {"pid": 1, "name": "game.exe", "mem_gb": 1.3, "vram_mib": 10209.8, "gpu_percent": 34.0},
+              {"pid": 2, "name": "idle.exe", "mem_gb": 0.2}
+            ]}
+            """.trimIndent()
+        )
+        val byName = status.topProcesses.associateBy { it.name }
+        assertEquals(10209.8, byName["game.exe"]!!.vramMib!!, 0.0)
+        assertNull(byName["idle.exe"]!!.vramMib)
     }
 
     @Test

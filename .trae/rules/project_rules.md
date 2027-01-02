@@ -57,12 +57,13 @@ screen or string added later.
   enumerates no temperature sensor; the vulnerable-driver blocklist is on.
   `cpu_temp` stays false until a working sensor bridge exists — no invented
   value.
-- Also measured there: the per-process VRAM counters
-  (`Win32_Perf*Data_GPUPerformanceCounters_GPUProcessMemory.DedicatedUsage`)
-  are **not** usable — the per-PID sum is 3.68× the `nvidia-smi` device total
-  and some instances grow monotonically (cumulative, not a gauge). Windows
-  emits no `top_procs[].vram_mib` and hides the VRAM sort key. Re-measure
-  before ever trusting a per-process VRAM source on WDDM.
+- Also measured there: the GPU performance-counter field `Dedicated Usage` is
+  **wrong** (Microsoft KB 4490156): it climbs past the card and measures 7.2×
+  the device total, in raw, cooked and PDH form alike. The reliable
+  per-process figure is **`LocalUsage`** of the same counter set, summed per
+  PID over the discrete adapter's LUID (sum/device 0.965–0.974, flat over
+  time); NVML is useless under WDDM (`NVML_VALUE_NOT_AVAILABLE`). Gate any
+  such source on `gpu_mem_reconciles` (sum ≤ device total) before emitting it.
 
 ## Ops lessons
 

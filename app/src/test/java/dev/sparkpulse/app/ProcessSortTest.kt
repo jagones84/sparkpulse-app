@@ -125,8 +125,31 @@ class ProcessSortTest {
     fun keysOfferOnlyWhatTheHostCanFill() {
         // DGX: no per-process GPU, has per-process VRAM.
         assertEquals(listOf("CPU", "MEM", "VRAM", "NAME", "PID"), ProcessSort.keys(gpu = false, vram = true))
-        // Windows: has per-process GPU, no per-process VRAM.
+        // Windows without a VRAM source: has per-process GPU, no VRAM.
         assertEquals(listOf("CPU", "GPU", "MEM", "NAME", "PID"), ProcessSort.keys(gpu = true, vram = false))
-        assertEquals(ProcessSort.KEYS, ProcessSort.keys(gpu = true, vram = true))
+        // Windows with the counters reconciling: both keys are offered.
+        assertEquals(listOf("CPU", "GPU", "MEM", "VRAM", "NAME", "PID"), ProcessSort.keys(gpu = true, vram = true))
+    }
+
+    @Test
+    fun memoryKeyReadsRamWhereASeparateVramColumnExists() {
+        // DGX (unified): MEM. A host with a separate VRAM column: RAM.
+        assertEquals("MEM", ProcessSort.label(ProcessSort.MEM, separateVram = false))
+        assertEquals("RAM", ProcessSort.label(ProcessSort.MEM, separateVram = true))
+        // Every other label is untouched.
+        assertEquals("VRAM", ProcessSort.label(ProcessSort.VRAM, separateVram = true))
+        assertEquals("CPU", ProcessSort.label(ProcessSort.CPU, separateVram = true))
+        assertEquals("PID", ProcessSort.label(ProcessSort.PID, separateVram = true))
+    }
+
+    @Test
+    fun vramKeyRanksByPerProcessVramDescending() {
+        val list = listOf(
+            proc(1, "game", 3.0, 1.2).copy(vramMib = 10209.8),
+            proc(2, "dwm", 1.0, 0.2).copy(vramMib = 194.6),
+            proc(3, "idle", 0.0, 0.1).copy(vramMib = null)
+        )
+        val ordered = ProcessSort.order(list, ProcessSort.VRAM, false) { p -> p.vramMib }
+        assertEquals(listOf(1L, 2L, 3L), ordered.map { it.pid })
     }
 }

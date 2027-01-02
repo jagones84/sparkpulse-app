@@ -469,13 +469,12 @@ private fun SparkPulseDashboard(model: StatusViewModel = viewModel(), hostSlot: 
         }
         item {
             SectionCard(title = "VRAM · GPU PROCESSES", trailing = state.snapshot.memory.vramUsedGb?.let { "${it.oneDecimal()} GB" } ?: "") {
-                if (!caps.vramReconciliation) {
-                    // Windows/WDDM gives no per-process VRAM figure: the rows
-                    // would all read "—", so show the honest device-wide number
-                    // instead of a list of dead values (the GPU VRAM counter
-                    // above holds the used/total figure).
+                if (!caps.processVram) {
+                    // No per-process VRAM source on this host: the rows would
+                    // all read "—", so show the honest device-wide number
+                    // instead of a list of dead values.
                     Text(
-                        "Per-process VRAM is not exposed by this driver (WDDM). " +
+                        "Per-process VRAM is not exposed on this host. " +
                             "Device-wide used: ${gbLabel(state.snapshot.memory.vramUsedGb)}.",
                         color = TextMuted, fontSize = 13.sp
                     )
@@ -513,29 +512,35 @@ private fun SparkPulseDashboard(model: StatusViewModel = viewModel(), hostSlot: 
             SectionCard(title = "TOP PROCESSES", trailing = "${state.snapshot.topProcesses.size} / 10") {
                 // Only the keys this host can actually fill are offered: a host
                 // without per-process GPU or VRAM data shows no dead column.
-                val sortKeys = ProcessSort.keys(caps.processGpu, caps.vramReconciliation)
+                val sortKeys = ProcessSort.keys(caps.processGpu, caps.processVram)
                 val activeSortKey = if (procSortKey in sortKeys) procSortKey else ProcessSort.DEFAULT_KEY
-                Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                // Where a separate VRAM column exists the memory key reads RAM.
+                val separateVram = caps.processVram && !caps.unifiedMemory
+                Row(Modifier.fillMaxWidth().padding(bottom = 2.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     sortKeys.forEach { key ->
                         val active = activeSortKey == key
                         Text(
-                            text = key + if (active) (if (procSortAsc) " ↑" else " ↓") else "",
+                            text = ProcessSort.label(key, separateVram) + if (active) (if (procSortAsc) " ↑" else " ↓") else "",
                             color = if (active) Mint else TextMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                            maxLines = 1, softWrap = false,
                             modifier = Modifier.clickable {
                                 if (procSortKey == key) procSortAsc = !procSortAsc
                                 else { procSortKey = key; procSortAsc = ProcessSort.defaultAscending(key) }
                             }
                         )
                     }
-                    Text("tap header = sort · tap row = details", color = TextMuted, fontSize = 10.sp)
                 }
+                // The hint gets its own line: inline it squeezes the keys.
+                Text("tap header = sort · tap row = details", color = TextMuted, fontSize = 10.sp, maxLines = 1, softWrap = false)
                 // Single source of truth for the order (total + deterministic,
-                // fixed tie-breakers); see ProcessSort.
+                // fixed tie-breakers); see ProcessSort. Per-process VRAM comes
+                // from the process row itself, falling back to the GPU-process
+                // list (old servers carried it only there).
                 val sortedProcs = ProcessSort.order(
                     state.snapshot.topProcesses,
                     activeSortKey,
                     procSortAsc
-                ) { p -> state.snapshot.gpuProcesses.firstOrNull { it.pid == p.pid }?.vramMib }
+                ) { p -> p.vramMib ?: state.snapshot.gpuProcesses.firstOrNull { it.pid == p.pid }?.vramMib }
                 if (sortedProcs.isEmpty()) {
                     Text("No processes", color = TextMuted, fontSize = 14.sp)
                 } else sortedProcs.forEachIndexed { index, process ->
@@ -548,12 +553,23 @@ private fun SparkPulseDashboard(model: StatusViewModel = viewModel(), hostSlot: 
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(if (index < 9) "0${index + 1}" else "${index + 1}", color = Mint, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(end = 12.dp))
                             Text(process.name ?: "Unnamed process", color = TextMain, fontSize = 14.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            cpuRowLabel(process)?.let { Text("$it · ", color = TextMuted, fontSize = 13.sp) }
-                            gpuRowLabel(process, caps.processGpu)?.let { Text("$it · ", color = TextMuted, fontSize = 13.sp) }
-                            Text(systemMemLabel(process.systemMemGb, process.rssMb), color = TextMuted, fontSize = 13.sp)
+                            cpuRowLabel(process)?.let { Text("$it · ", color = TextMuted, fontSize = 13.sp, maxLines = 1, softWrap = false) }
+                            gpuRowLabel(process, caps.processGpu)?.let { Text("$it · ", color = TextMuted, fontSize = 13.sp, maxLines = 1, softWrap = false) }
+                            // A phone row cannot hold CPU, GPU% and both memories:
+                            // it shows the memory the list is sorted by. Under the
+                            // VRAM key every row shows its dedicated VRAM (0 when
+                            // the process holds none) so the column stays coherent
+                            // with the ordering; the expanded row always shows both.
+                            if (activeSortKey == ProcessSort.VRAM && caps.processVram) {
+                                Text(vramLabel(process.vramMib ?: 0.0)!!, color = Amber, fontSize = 13.sp, maxLines = 1, softWrap = false)
+                            } else {
+                                Text(systemMemLabel(process.systemMemGb, process.rssMb), color = TextMuted, fontSize = 13.sp, maxLines = 1, softWrap = false)
+                            }
                             Text(if (expanded) " ▴" else " ▾", color = TextMuted, fontSize = 13.sp)
                         }
                         if (expanded) {
+                            val vramMib = process.vramMib
+                                ?: state.snapshot.gpuProcesses.firstOrNull { it.pid == process.pid }?.vramMib
                             Text(
                                 "PID ${process.pid ?: "—"} · PPID ${process.ppid ?: "—"} · USER ${process.user ?: "—"}\n" +
                                     "CPU ${cpuDetailLabel(process)}" +
@@ -561,7 +577,7 @@ private fun SparkPulseDashboard(model: StatusViewModel = viewModel(), hostSlot: 
                                     "MEM ${process.memPercent?.oneDecimal() ?: "—"}% · " +
                                     "RSS ${process.rssMb?.let { "${it.toInt()} MB" } ?: "—"} · PSS ${process.pssMb?.let { "${it.toInt()} MB" } ?: "—"} · " +
                                     "RUNNING ${process.elapsedSeconds?.let { formatElapsed(it) } ?: "—"}" +
-                                    (state.snapshot.gpuProcesses.firstOrNull { it.pid == process.pid }?.vramMib?.let { "\nVRAM GPU ${if (it >= 1024) "${(it / 1024.0).oneDecimal()} GB" else "${it.toInt()} MB"}" } ?: ""),
+                                    (vramLabel(vramMib)?.let { "\n$it" } ?: ""),
                                 color = TextMuted, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp)
                             )
                             Text(process.cmdline ?: process.name ?: "", color = TextMain, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
@@ -949,6 +965,10 @@ private fun gpuRowLabel(p: GpuProcess, available: Boolean): String? =
 
 private fun gpuDetailLabel(p: GpuProcess, available: Boolean): String? =
     if (available) p.gpuPercent?.let { "GPU ${it.oneDecimal()}%" } else null
+
+/** Per-process dedicated VRAM label, or null when there is no figure. */
+private fun vramLabel(mib: Double?): String? =
+    mib?.let { if (it >= 1024) "VRAM ${(it / 1024.0).oneDecimal()} GB" else "VRAM ${it.toInt()} MB" }
 
 private fun Double.oneDecimal(): String = String.format(Locale.ROOT, "%.1f", this)
 private fun Date.clockTime(): String = SimpleDateFormat("HH:mm:ss", Locale.ROOT).format(this)

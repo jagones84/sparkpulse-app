@@ -32,7 +32,11 @@ data class StatusSnapshot(
  */
 data class Capabilities(
     val unifiedMemory: Boolean = true,
-    val vramReconciliation: Boolean = true,
+    // Per-process VRAM: the DGX reports it per compute process; the Windows
+    // agent reports it from the GPU performance counters when the sum
+    // reconciles with the device total. When false the UI hides the VRAM sort
+    // instead of showing a dead column.
+    val processVram: Boolean = true,
     val modelRouter: Boolean = true,
     val processPss: Boolean = true,
     val cpuTemp: Boolean = true,
@@ -138,6 +142,9 @@ data class GpuProcess(
     // Share of the machine's GPU (nvidia-smi pmon SM %). Null when the host
     // cannot report per-process GPU usage for this process.
     val gpuPercent: Double? = null,
+    // Dedicated VRAM of this process in MiB (Windows: GPU performance
+    // counters, Local Usage). Null when the host reports none for it.
+    val vramMib: Double? = null,
     val ppid: Long? = null,
     val user: String? = null,
     val cmdline: String? = null,
@@ -245,7 +252,7 @@ object StatusParser {
         if (this == null) return Capabilities()
         return Capabilities(
             unifiedMemory = optBooleanOrNull("unified_memory") ?: true,
-            vramReconciliation = optBooleanOrNull("vram_reconciliation") ?: true,
+            processVram = optBooleanOrNull("process_vram") ?: true,
             modelRouter = optBooleanOrNull("model_router") ?: true,
             processPss = optBooleanOrNull("process_pss") ?: true,
             cpuTemp = optBooleanOrNull("cpu_temp") ?: true,
@@ -310,6 +317,7 @@ object StatusParser {
                     cpuPercentTotal = process.optDoubleOrNull("cpu_percent_total"),
                     cpuCores = process.optDoubleOrNull("cpu_cores"),
                     gpuPercent = process.optDoubleOrNull("gpu_percent"),
+                    vramMib = process.optDoubleOrNull("vram_mib"),
                     ppid = process.optLongOrNull("ppid"),
                     user = process.optStringOrNull("user"),
                     cmdline = process.optStringOrNull("cmdline"),

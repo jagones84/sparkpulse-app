@@ -77,26 +77,40 @@ host:
   host keeps the single **UNIFIED MEMORY** chart. The chart choice follows
   `unified_memory`, so the DGX is untouched.
 
-## 7. Per-process VRAM on Windows — measured, not usable
+## 7. Per-process VRAM on Windows — the source and why
 
-`nvidia-smi --query-compute-apps` returns `N/A` for per-process VRAM on WDDM,
-and the documented alternative was measured on the target PC:
+Windows/WDDM gives no per-process VRAM through NVML, so the state of the art
+was surveyed and every candidate measured on the target PC (RTX 3090 Ti,
+`nvidia-smi memory.used` = the device truth). Microsoft documents the
+`Dedicated GPU memory` counter as **wrong** (KB 4490156: it climbs past the
+card's capacity while the Performance pane stays correct, "use the Performance
+pane of Task Manager, WPR, or WPA") — which the measurements reproduce.
 
-- `Win32_PerfRawData_GPUPerformanceCounters_GPUProcessMemory` gives one
-  instance per `(pid, adapter LUID)`; instance names encode the PID
-  (`pid_<pid>_luid_<hi>_<lo>_phys_<n>`).
-- The NVIDIA adapter is identifiable (`GPUAdapterMemory.DedicatedUsage` matches
-  `nvidia-smi memory.used` exactly: 12114 MiB ≈ 11.84 GB).
-- **The per-process sum fails the sanity check**: summing `DedicatedUsage` per
-  PID over that adapter gives **43.6 GB against a 11.84 GB device total
-  (3.68×)**, one PID alone reports 30.4 GB on a 22.5 GB card, and that value
-  **grows over time** (30.41 → 30.98 GB in 20 s with the device total flat), so
-  it is a cumulative counter for some processes, not a current gauge.
+| Candidate | What it is | Measured on the PC |
+|---|---|---|
+| `Win32_PerfRawData_..._GPUProcessMemory.DedicatedUsage` | raw counter, per `(pid, adapter)` | **broken**: per-PID sum = 7.2 × the device total; one PID reads 62 GB on a 22.5 GB card and grows with the device flat |
+| `Win32_PerfFormattedData_...` + PDH `\GPU Process Memory(*)\Dedicated Usage` | the cooked/PDH form of the same counter | **identical values** to the raw one → same bug |
+| NVML `nvmlDeviceGetComputeRunningProcesses` / `GraphicsRunningProcesses` (`usedGpuMemory`) | the CUDA/NVML process list | **not available under WDDM**: `NVML_VALUE_NOT_AVAILABLE`, `nvidia-smi` prints `[N/A]` for every pid |
+| **`..._GPUProcessMemory.LocalUsage`** | "local" = the GPU's own memory, same counter set, filtered to the discrete adapter LUID and summed per PID | **reconciles**: sum/device = **0.965–0.974**, no process above the card, flat over time (game 9742.9 → 9742.9 MB in 30 s while the device total was flat) |
+| ETW Dxgkrnl / WPR / WPA | the fallback Microsoft points to | not implemented: a per-allocation event consumer is not deliverable inside a stdlib-only agent |
 
-Therefore the source is not real data: **`top_procs[].vram_mib` is not emitted
-on Windows, the VRAM sort key stays hidden there** (no dead column), and the
-system-memory key keeps its `MEM` label (nothing to disambiguate it from). The
-measurement is recorded so a future driver/tooling can re-test it.
+**Chosen source**: `\GPU Process Memory(*)\Local Usage` (CIM field
+`LocalUsage`), instances summed per PID over the adapter whose
+`GPUAdapterMemory.DedicatedUsage` is the largest (it matches `nvidia-smi`
+`memory.used` exactly; the other adapter is the software render device).
+
+- The payload carries `top_procs[].vram_mib` and `gpu_processes[].vram_mib`
+  (MiB), and `capabilities.process_vram` is `true` **only** while the source
+  reconciles: the agent drops the whole figure and reports `false` if the
+  per-PID sum exceeds the device total by more than 5 % (`gpu_mem_reconciles`).
+  A machine whose driver lies therefore degrades to "not available", never to
+  a bogus column.
+- The gap that remains (sum ≈ 96.5 % of the device figure) is expected and
+  documented: the driver and the OS hold allocations no process owns.
+- The app shows the VRAM sort key and the per-process VRAM once
+  `process_vram` is true, and the system-memory key then reads **RAM** (it
+  stays `MEM` on the unified-memory DGX) so the two memory columns can never
+  be confused.
 
 ## Tests
 
