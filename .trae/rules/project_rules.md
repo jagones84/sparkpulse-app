@@ -64,6 +64,14 @@ screen or string added later.
   PID over the discrete adapter's LUID (sum/device 0.965–0.974, flat over
   time); NVML is useless under WDDM (`NVML_VALUE_NOT_AVAILABLE`). Gate any
   such source on `gpu_mem_reconciles` (sum ≤ device total) before emitting it.
+- Per-process VRAM resolves through **one** helper (the process row, falling
+  back to `gpu_processes`) shared by the sort, the compact row and the
+  expanded detail: a host may carry the figure only in `gpu_processes` (the
+  DGX does), so resolving it differently per place shows "VRAM 0" on a row the
+  sort ranked by its real VRAM.
+- The compact process row holds **CPU% + the memory the list is sorted by
+  only**; adding GPU% and/or the second memory squeezes the name to `...` on a
+  phone. GPU% lives in the expanded detail (its sort key stays in the header).
 
 ## Ops lessons
 
