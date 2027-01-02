@@ -41,7 +41,7 @@ from the other host.
   (CPU / GPU / MEM / VRAM / NAME / PID, order survives refresh), a **total
   deterministic order** with fixed tie-breakers (CPU → memory → name → PID,
   so it never reshuffles between polls), tap a row for
-  PID, PPID, user, CPU / RAM %, RSS / PSS, elapsed time and the **full
+  PID, PPID, user, CPU %, GPU %, RSS / PSS, elapsed time and the **full
   command line**; the expanded row stays open across auto-refresh. Only the
   keys a host can fill are offered — the **GPU** key appears where a real
   per-process GPU figure exists (`nvidia-smi pmon`, Windows), the **VRAM** key

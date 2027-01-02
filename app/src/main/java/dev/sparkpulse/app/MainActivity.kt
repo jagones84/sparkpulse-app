@@ -533,14 +533,19 @@ private fun SparkPulseDashboard(model: StatusViewModel = viewModel(), hostSlot: 
                 // The hint gets its own line: inline it squeezes the keys.
                 Text("tap header = sort · tap row = details", color = TextMuted, fontSize = 10.sp, maxLines = 1, softWrap = false)
                 // Single source of truth for the order (total + deterministic,
-                // fixed tie-breakers); see ProcessSort. Per-process VRAM comes
-                // from the process row itself, falling back to the GPU-process
-                // list (old servers carried it only there).
+                // fixed tie-breakers); see ProcessSort. Per-process VRAM
+                // resolves through one helper -- the process row itself,
+                // falling back to the GPU-process list (some servers carry it
+                // only there). Sort, compact row and detail all use it.
+                val procVramMib: (GpuProcess) -> Double? = { p ->
+                    p.vramMib ?: state.snapshot.gpuProcesses.firstOrNull { it.pid == p.pid }?.vramMib
+                }
                 val sortedProcs = ProcessSort.order(
                     state.snapshot.topProcesses,
                     activeSortKey,
-                    procSortAsc
-                ) { p -> p.vramMib ?: state.snapshot.gpuProcesses.firstOrNull { it.pid == p.pid }?.vramMib }
+                    procSortAsc,
+                    procVramMib
+                )
                 if (sortedProcs.isEmpty()) {
                     Text("No processes", color = TextMuted, fontSize = 14.sp)
                 } else sortedProcs.forEachIndexed { index, process ->
@@ -554,22 +559,22 @@ private fun SparkPulseDashboard(model: StatusViewModel = viewModel(), hostSlot: 
                             Text(if (index < 9) "0${index + 1}" else "${index + 1}", color = Mint, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(end = 12.dp))
                             Text(process.name ?: "Unnamed process", color = TextMain, fontSize = 14.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                             cpuRowLabel(process)?.let { Text("$it · ", color = TextMuted, fontSize = 13.sp, maxLines = 1, softWrap = false) }
-                            gpuRowLabel(process, caps.processGpu)?.let { Text("$it · ", color = TextMuted, fontSize = 13.sp, maxLines = 1, softWrap = false) }
-                            // A phone row cannot hold CPU, GPU% and both memories:
-                            // it shows the memory the list is sorted by. Under the
-                            // VRAM key every row shows its dedicated VRAM (0 when
-                            // the process holds none) so the column stays coherent
-                            // with the ordering; the expanded row always shows both.
+                            // The compact row holds CPU% plus the memory the
+                            // list is sorted by; GPU% and the second memory
+                            // would squeeze the name to nothing on a phone, so
+                            // they live in the expanded detail instead. Under
+                            // the VRAM key every row shows its dedicated VRAM
+                            // (0 when the process holds none) so the column
+                            // stays coherent with the ordering.
                             if (activeSortKey == ProcessSort.VRAM && caps.processVram) {
-                                Text(vramLabel(process.vramMib ?: 0.0)!!, color = Amber, fontSize = 13.sp, maxLines = 1, softWrap = false)
+                                Text(vramLabel(procVramMib(process) ?: 0.0)!!, color = Amber, fontSize = 13.sp, maxLines = 1, softWrap = false)
                             } else {
                                 Text(systemMemLabel(process.systemMemGb, process.rssMb), color = TextMuted, fontSize = 13.sp, maxLines = 1, softWrap = false)
                             }
                             Text(if (expanded) " ▴" else " ▾", color = TextMuted, fontSize = 13.sp)
                         }
                         if (expanded) {
-                            val vramMib = process.vramMib
-                                ?: state.snapshot.gpuProcesses.firstOrNull { it.pid == process.pid }?.vramMib
+                            val vramMib = procVramMib(process)
                             Text(
                                 "PID ${process.pid ?: "—"} · PPID ${process.ppid ?: "—"} · USER ${process.user ?: "—"}\n" +
                                     "CPU ${cpuDetailLabel(process)}" +
@@ -956,13 +961,10 @@ private fun cpuDetailLabel(p: GpuProcess): String = when {
 }
 
 /**
- * Per-process GPU usage in the compact row. Null (nothing rendered) when the
- * host cannot report it or this process has no GPU figure — the column is
+ * Per-process GPU usage in the expanded detail. Null (nothing rendered) when
+ * the host cannot report it or this process has no GPU figure — the column is
  * never shown as a dead value.
  */
-private fun gpuRowLabel(p: GpuProcess, available: Boolean): String? =
-    if (available) p.gpuPercent?.let { "GPU ${it.oneDecimal()}%" } else null
-
 private fun gpuDetailLabel(p: GpuProcess, available: Boolean): String? =
     if (available) p.gpuPercent?.let { "GPU ${it.oneDecimal()}%" } else null
 
