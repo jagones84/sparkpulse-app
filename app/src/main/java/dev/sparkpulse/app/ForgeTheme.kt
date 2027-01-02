@@ -77,7 +77,7 @@ internal fun ForgeCard(modifier: Modifier = Modifier, content: @Composable () ->
             .fillMaxWidth()
             .background(ForgePanel, ForgeCardShape)
             .border(BorderStroke(1.dp, ForgeLine), ForgeCardShape)
-            .padding(16.dp)
+            .padding(14.dp)
     ) { content() }
 }
 

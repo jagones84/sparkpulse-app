@@ -119,7 +119,7 @@ class StatusRepository {
                     }
                 }
             }
-            if (contentAcc.isEmpty() && reasoningAcc.isEmpty()) throw IllegalStateException("Risposta vuota dal modello")
+            if (contentAcc.isEmpty() && reasoningAcc.isEmpty()) throw IllegalStateException("Empty reply from model")
             ChatResult(contentAcc.toString(), reasoningAcc.toString(), promptTokens, completionTokens)
         } finally {
             if (activeChatConnection === connection) activeChatConnection = null

@@ -43,14 +43,14 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             runCatching { withContext(Dispatchers.IO) { repository.fetchModels(host) } }
                 .onSuccess { models = it }
-                .onFailure { error = "Modelli non raggiungibili: ${it.message}" }
+                .onFailure { error = "Models unreachable: ${it.message}" }
         }
     }
 
     fun newSession() {
         val s = ChatSession(
             id = System.currentTimeMillis(),
-            title = "Nuova chat",
+            title = "New chat",
             modelAlias = (models.firstOrNull { it.loaded } ?: models.firstOrNull())?.alias,
             lines = emptyList()
         )
@@ -142,7 +142,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         val sb = StringBuilder()
         sb.append(s.title).append("\n")
         s.lines.forEach { l ->
-            sb.append("\n").append(if (l.role == "user") "TU: " else "MODELLO: ").append(l.text).append("\n")
+            sb.append("\n").append(if (l.role == "user") "YOU: " else "MODEL: ").append(l.text).append("\n")
         }
         return sb.toString()
     }
@@ -192,7 +192,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                     s.copy(lines = ls, promptTokens = result.promptTokens ?: finalTokens)
                 }
             }.onFailure { e ->
-                if (!stoppedByUser) error = "Errore: ${e.message}"
+                if (!stoppedByUser) error = "Error: ${e.message}"
             }
             sending = false
             persist()

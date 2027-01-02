@@ -46,10 +46,10 @@ object ChatParser {
         val root = JSONObject(json)
         root.optString("error").takeIf { it.isNotBlank() }?.let { throw IllegalStateException(it) }
         val message = root.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message")
-            ?: throw IllegalStateException("Risposta senza choices")
+            ?: throw IllegalStateException("Reply without choices")
         val content = message.optString("content")
         val reasoning = message.optString("reasoning_content")
-        if (content.isBlank() && reasoning.isBlank()) throw IllegalStateException("Risposta vuota dal modello")
+        if (content.isBlank() && reasoning.isBlank()) throw IllegalStateException("Empty reply from model")
         return ChatResult(content, reasoning, parseUsage(root), parseCompletion(root))
     }
 

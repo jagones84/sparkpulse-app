@@ -99,16 +99,16 @@ fun ChatScreen(host: String, model: ChatViewModel) {
     }
 
     Column(Modifier.fillMaxSize().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("CHAT · MODELLI LOCALI", color = ForgeAccent, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
+        Text("CHAT · LOCAL MODELS", color = ForgeAccent, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
         if (host.isBlank()) {
-            Text("Imposta prima l'host del server SparkPulse nella tab PULSE.", color = ForgeTextMuted, fontSize = 14.sp)
+            Text("Set the SparkPulse server host in the PULSE tab first.", color = ForgeTextMuted, fontSize = 14.sp)
             return@Column
         }
         Row(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            SessionChip("＋ NUOVA", selected = false, onClick = { model.newSession() }, onLongClick = null)
+            SessionChip("＋ NEW", selected = false, onClick = { model.newSession() }, onLongClick = null)
             model.sessions.forEach { s ->
                 SessionChip(
                     s.title,
@@ -140,7 +140,7 @@ fun ChatScreen(host: String, model: ChatViewModel) {
             }
         }
         current?.promptTokens?.let {
-            Text("Contesto ultimo turno: $it token", color = ForgeTextMuted, fontSize = 11.sp)
+            Text("Last turn context: $it tokens", color = ForgeTextMuted, fontSize = 11.sp)
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             LazyColumn(
@@ -171,25 +171,25 @@ fun ChatScreen(host: String, model: ChatViewModel) {
                         if (count > 0) scope.launch { listState.scrollToItem(count - 1) }
                     },
                     modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp)
-                ) { Text("⬇ IN FONDO", fontSize = 11.sp) }
+                ) { Text("⬇ BOTTOM", fontSize = 11.sp) }
             }
         }
         model.error?.let { err ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(err, color = ForgeCoral, fontSize = 12.sp, modifier = Modifier.weight(1f))
                 TextButton(onClick = { model.retry(host) }, enabled = !model.sending) {
-                    Text("RIPROVA", color = ForgeAccent, fontSize = 12.sp)
+                    Text("RETRY", color = ForgeAccent, fontSize = 12.sp)
                 }
             }
         }
         if (editingIndex != null) {
-            Text("Stai modificando un tuo messaggio: INVIA riscrive da lì.", color = ForgeAccent, fontSize = 11.sp)
+            Text("Editing your message · SEND rewrites from here.", color = ForgeAccent, fontSize = 11.sp)
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(
                 value = input,
                 onValueChange = { input = it; model.setDraft(model.currentId, it) },
-                label = { Text("Scrivi al modello locale") },
+                label = { Text("Message the local model") },
                 modifier = Modifier.weight(1f),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                 keyboardActions = KeyboardActions(onSend = { submit() })
@@ -203,7 +203,7 @@ fun ChatScreen(host: String, model: ChatViewModel) {
                 Button(
                     onClick = { submit() },
                     enabled = current?.modelAlias != null
-                ) { Text("INVIA") }
+                ) { Text("SEND") }
             }
         }
         if (current != null) {
@@ -211,7 +211,7 @@ fun ChatScreen(host: String, model: ChatViewModel) {
                 TextButton(
                     onClick = { followBottom = true; model.regenerate(host) },
                     enabled = !model.sending && current.lines.any { it.role == "assistant" }
-                ) { Text("↻ RIGENERA", color = ForgeTextMuted, fontSize = 11.sp) }
+                ) { Text("↻ REGENERATE", color = ForgeTextMuted, fontSize = 11.sp) }
                 TextButton(onClick = {
                     val text = model.exportCurrent()
                     if (text.isNotBlank()) {
@@ -219,11 +219,11 @@ fun ChatScreen(host: String, model: ChatViewModel) {
                             type = "text/plain"
                             putExtra(Intent.EXTRA_TEXT, text)
                         }
-                        context.startActivity(Intent.createChooser(intent, "Condividi chat"))
+                        context.startActivity(Intent.createChooser(intent, "Share chat"))
                     }
-                }) { Text("CONDIVIDI", color = ForgeTextMuted, fontSize = 11.sp) }
+                }) { Text("SHARE", color = ForgeTextMuted, fontSize = 11.sp) }
                 TextButton(onClick = { model.deleteCurrent() }) {
-                    Text("ELIMINA SESSIONE", color = ForgeCoral, fontSize = 11.sp)
+                    Text("DELETE SESSION", color = ForgeCoral, fontSize = 11.sp)
                 }
             }
         }
@@ -233,7 +233,7 @@ fun ChatScreen(host: String, model: ChatViewModel) {
         var name by remember { mutableStateOf(current.title) }
         AlertDialog(
             onDismissRequest = { renaming = false },
-            title = { Text("Rinomina sessione") },
+            title = { Text("Rename session") },
             text = {
                 OutlinedTextField(value = name, onValueChange = { name = it }, singleLine = true)
             },
@@ -241,7 +241,7 @@ fun ChatScreen(host: String, model: ChatViewModel) {
                 TextButton(onClick = { model.renameCurrent(name); renaming = false }) { Text("OK") }
             },
             dismissButton = {
-                TextButton(onClick = { renaming = false }) { Text("ANNULLA") }
+                TextButton(onClick = { renaming = false }) { Text("CANCEL") }
             }
         )
     }

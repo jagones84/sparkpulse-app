@@ -54,7 +54,7 @@ fun MessageBubble(
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(
-                    if (isUser) "TU" else "MODELLO",
+                    if (isUser) "YOU" else "MODEL",
                     color = if (isUser) ForgeYou else ForgeMint,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold
@@ -68,7 +68,7 @@ fun MessageBubble(
                     Text(line.reasoning, color = ForgeTextMuted, fontSize = 13.sp)
                 } else {
                     Text(
-                        if (reasoningExpanded) "🧠 Pensiero ▾" else "🧠 Pensiero ▸",
+                        if (reasoningExpanded) "🧠 Thinking ▾" else "🧠 Thinking ▸",
                         color = ForgeTextMuted,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
@@ -89,7 +89,7 @@ fun MessageBubble(
             // Per-turn cost, on the answer itself: output tokens + seconds.
             if (!isUser && (line.outTokens != null || line.elapsedMs != null)) {
                 val parts = listOfNotNull(
-                    line.outTokens?.let { "$it token" },
+                    line.outTokens?.let { "$it tokens" },
                     line.elapsedMs?.let { "%.1f s".format(it / 1000.0) }
                 )
                 if (parts.isNotEmpty()) {
@@ -102,11 +102,11 @@ fun MessageBubble(
                         clipboard.setText(AnnotatedString(line.text))
                         onCopied()
                     }) {
-                        Text(if (copied) "✓ COPIATO" else "COPIA", color = ForgeTextMuted, fontSize = 11.sp)
+                        Text(if (copied) "✓ COPIED" else "COPY", color = ForgeTextMuted, fontSize = 11.sp)
                     }
                     if (isUser && onEdit != null) {
                         TextButton(onClick = onEdit) {
-                            Text("MODIFICA", color = ForgeTextMuted, fontSize = 11.sp)
+                            Text("EDIT", color = ForgeTextMuted, fontSize = 11.sp)
                         }
                     }
                 }

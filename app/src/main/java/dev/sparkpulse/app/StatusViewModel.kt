@@ -89,7 +89,7 @@ class StatusViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                state.value = state.value.copy(modelCommandMessage = "Errore caricamento modelli: ${e.message ?: "rete non disponibile"}")
+                state.value = state.value.copy(modelCommandMessage = "Model list error: ${e.message ?: "network unavailable"}")
             }
         }
     }
@@ -98,7 +98,7 @@ class StatusViewModel(
         if (alias.isBlank() || state.value.modelCommandInProgress || state.value.demoMode) return
         modelPollingJob = viewModelScope.launch {
             val host = state.value.host
-            state.value = state.value.copy(modelCommandInProgress = true, modelCommandMessage = "Avvio switch a $alias…")
+            state.value = state.value.copy(modelCommandInProgress = true, modelCommandMessage = "Starting switch to $alias…")
             try {
                 withContext(Dispatchers.IO) { repository.switchModel(host, alias) }
                 while (isActive) {
@@ -106,16 +106,16 @@ class StatusViewModel(
                     val models = withContext(Dispatchers.IO) { repository.fetchModels(host) }
                     state.value = state.value.copy(models = models)
                     if (models.any { it.alias == alias && it.loaded }) {
-                        state.value = state.value.copy(modelCommandMessage = "Modello $alias caricato")
+                        state.value = state.value.copy(modelCommandMessage = "Model $alias loaded")
                         refreshNow()
                         break
                     }
-                    state.value = state.value.copy(modelCommandMessage = "Caricamento di $alias in corso…")
+                    state.value = state.value.copy(modelCommandMessage = "Loading $alias…")
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                state.value = state.value.copy(modelCommandMessage = "Switch non riuscito: ${e.message ?: "errore di rete"}")
+                state.value = state.value.copy(modelCommandMessage = "Switch failed: ${e.message ?: "network error"}")
             } finally {
                 state.value = state.value.copy(modelCommandInProgress = false)
             }
