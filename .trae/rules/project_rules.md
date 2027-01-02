@@ -38,3 +38,14 @@ screen or string added later.
   a user-chosen primary key plus fixed tie-breakers ending in a unique field
   (e.g. PID). Never rely on payload arrival order; keep exactly one sort
   function.
+
+## Ops lessons
+
+- `pkill -f PATTERN` matches the **caller's own command line** when the
+  pattern text appears in it, killing the shell mid-run (silent, no output).
+  Kill by exact process name (`pkill -x <comm>`) or by a PID from `pgrep`.
+- The status server binds the Tailscale address, not loopback: probe
+  `<tailscale-ip>:8787`, not `127.0.0.1:8787`.
+- llama-swap ignores the config `port:` with this binary; set the bind with
+  `-listen 127.0.0.1:8180`. Start it only for a proof and stop it after
+  (leave the box as found).
