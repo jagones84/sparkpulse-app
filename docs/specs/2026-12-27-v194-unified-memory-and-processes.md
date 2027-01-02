@@ -79,6 +79,32 @@ honest and add up:
 - The chosen key and direction live in `rememberSaveable`, so they **survive
   auto-refresh and key changes**.
 
+## 6. Process CPU is a share of the whole machine
+
+- Raw `psutil` CPU is the core convention (`100%` == one full core), so
+  `202.1%` is meaningless to a reader. The server normalizes it and is the
+  **single source of truth**: it emits, per process, `cpu_percent_total`
+  (share of the whole machine: `cpu_pct / n_cpu`, so `202.1%` on 20 cores ->
+  `10.1%`) and `cpu_cores` (core-equivalents == `cpu_pct / 100`). The app
+  **never re-derives** them.
+- The UI shows the **total-machine share as the main figure** (`10.1%`), with
+  the core-equivalents as detail (`≈2.0 core`) in the expanded row. The same
+  convention is used by the CPU tile and the charts (already whole-machine %),
+  so tile, chart and process list agree.
+- Consequence: the sum of the listed processes is **≤ 100%** of total CPU; the
+  remainder is the rest of the system.
+
+## 7. The shown model state is the real state
+
+- `/api/models` is read live on every call — no cache — and reports an alias
+  as `loaded` only when the router says so **and** a llama.cpp server process
+  is actually alive (a stale router row for a dead process is `unloaded`).
+  Peer aliases (`basalt/<alias>`) keep their router/Basalt verdict.
+- The app re-reads the model list on the **poll cadence** (throttled by
+  `ModelRefresh`, ≤ 3 s) with **no cache beyond one interval**, so stopping or
+  unloading a model stops the app showing it `LOADED` within a refresh cycle —
+  it never stays `LOADED` because the list was fetched once at start-up.
+
 ## Tests
 
 `app/src/test/.../StatusParserTest.kt` and `TelemetryParserTest.kt` assert

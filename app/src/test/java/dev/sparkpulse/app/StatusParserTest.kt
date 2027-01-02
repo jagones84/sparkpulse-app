@@ -124,6 +124,33 @@ class StatusParserTest {
     }
 
     @Test
+    fun parsesNormalizedProcessCpuShare() {
+        val status = StatusParser.parse(
+            """
+            {"cpu": {"count": 20}, "top_procs": [
+              {"pid": 9, "name": "python", "mem_gb": 21,
+               "cpu_pct": 202.1, "cpu_percent_total": 10.1, "cpu_cores": 2.02}
+            ]}
+            """.trimIndent()
+        )
+        val p = status.topProcesses.single()
+        assertEquals(202.1, p.cpuPercent!!, 0.0)
+        assertEquals(10.1, p.cpuPercentTotal!!, 0.0)
+        assertEquals(2.02, p.cpuCores!!, 0.0)
+    }
+
+    @Test
+    fun normalizedCpuIsNullWhenServerOmitsIt() {
+        val status = StatusParser.parse(
+            """{"top_procs": [{"pid": 1, "name": "a", "cpu_pct": 50.0}]}"""
+        )
+        val p = status.topProcesses.single()
+        assertNull(p.cpuPercentTotal)
+        assertNull(p.cpuCores)
+        assertEquals(50.0, p.cpuPercent!!, 0.0)
+    }
+
+    @Test
     fun systemMemoryFallsBackToUnifiedWhenServerOmitsBreakdown() {
         val status = StatusParser.parse(
             """{"memory": {"unified_used_gb": 70.9, "unified_total_gb": 121.7}}"""

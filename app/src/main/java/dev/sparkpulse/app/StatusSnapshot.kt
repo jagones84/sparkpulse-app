@@ -105,6 +105,11 @@ data class GpuProcess(
     val name: String? = null,
     val memoryGb: Double? = null,
     val cpuPercent: Double? = null,
+    // Share of the WHOLE machine's CPU capacity (server-normalized, e.g.
+    // 202.1% on 20 cores -> 10.1%) and its core-equivalent. The UI shows
+    // these; it never re-derives them from cpuPercent.
+    val cpuPercentTotal: Double? = null,
+    val cpuCores: Double? = null,
     val ppid: Long? = null,
     val user: String? = null,
     val cmdline: String? = null,
@@ -259,6 +264,8 @@ object StatusParser {
                     name = process.optStringOrNull("name"),
                     memoryGb = process.optDoubleOrNull("mem_gb"),
                     cpuPercent = process.optDoubleOrNull("cpu_pct"),
+                    cpuPercentTotal = process.optDoubleOrNull("cpu_percent_total"),
+                    cpuCores = process.optDoubleOrNull("cpu_cores"),
                     ppid = process.optLongOrNull("ppid"),
                     user = process.optStringOrNull("user"),
                     cmdline = process.optStringOrNull("cmdline"),

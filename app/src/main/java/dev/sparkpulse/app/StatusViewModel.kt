@@ -48,6 +48,9 @@ class StatusViewModel(
         private set
     private var pollingJob: Job? = null
     private var modelPollingJob: Job? = null
+    // When the model list was last re-read; drives the throttled re-read so
+    // the shown loaded/unloaded state tracks the router within one interval.
+    private var lastModelsRefreshAtMillis = 0L
 
     init {
         startPolling()
@@ -79,13 +82,28 @@ class StatusViewModel(
         startPolling()
     }
 
-    fun refreshModels() {
+    /** Explicit refresh (button / host change): also clears the last message. */
+    fun refreshModels() = refreshModelsInternal(clearMessage = true)
+
+    /** Throttled re-read driven by the poll loop: keeps the last message. */
+    private fun refreshModelsIfDue() {
+        if (!ModelRefresh.isDue(lastModelsRefreshAtMillis, System.currentTimeMillis())) return
+        refreshModelsInternal(clearMessage = false)
+    }
+
+    private fun refreshModelsInternal(clearMessage: Boolean) {
         if (state.value.demoMode) return
+        lastModelsRefreshAtMillis = System.currentTimeMillis()
         viewModelScope.launch {
             val host = state.value.host
             try {
                 val models = withContext(Dispatchers.IO) { repository.fetchModels(host) }
-                if (state.value.host == host) state.value = state.value.copy(models = models, modelCommandMessage = null)
+                if (state.value.host == host) {
+                    state.value = state.value.copy(
+                        models = models,
+                        modelCommandMessage = if (clearMessage) null else state.value.modelCommandMessage
+                    )
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -156,6 +174,10 @@ class StatusViewModel(
                 updatedAtMillis = System.currentTimeMillis(),
                 consecutiveFailures = 0
             )
+            // Keep the model list tracking reality on the poll cadence, so a
+            // model unloaded on the machine stops showing as loaded within
+            // one interval (throttled; no cache beyond it).
+            refreshModelsIfDue()
             viewModelScope.launch {
                 runCatching { withContext(Dispatchers.IO) { repository.fetchHistory(current.host, current.windowSeconds) } }
                     .onSuccess { history ->
@@ -203,9 +225,9 @@ private object DemoStatus {
         ),
         model = ModelStatus(loaded = true, name = "qwen-local-32b", vramGb = 42.8, pid = 62124),
         topProcesses = listOf(
-            GpuProcess(62124, "llama-server", 42.8, systemMemGb = 42.8, pssMb = 43827.2),
-            GpuProcess(4821, "comfyui", 8.4, systemMemGb = 8.4, pssMb = 8601.6),
-            GpuProcess(790, "python", 3.2, systemMemGb = 3.2, pssMb = 3276.8)
+            GpuProcess(62124, "llama-server", 42.8, cpuPercent = 202.1, cpuPercentTotal = 10.1, cpuCores = 2.02, systemMemGb = 42.8, pssMb = 43827.2),
+            GpuProcess(4821, "comfyui", 8.4, cpuPercent = 41.0, cpuPercentTotal = 2.05, cpuCores = 0.41, systemMemGb = 8.4, pssMb = 8601.6),
+            GpuProcess(790, "python", 3.2, cpuPercent = 9.0, cpuPercentTotal = 0.45, cpuCores = 0.09, systemMemGb = 3.2, pssMb = 3276.8)
         ),
         uptimeSeconds = 345_600
     )

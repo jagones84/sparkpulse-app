@@ -30,7 +30,12 @@ server address you enter.
   so it never reshuffles between polls), tap a row for
   PID, PPID, user, CPU / RAM %, RSS / PSS, elapsed time and the **full
   command line**; the expanded row stays open across auto-refresh
-- Local model list with loaded state and model switching (with confirmation)
+- Process CPU is a **share of the whole machine** (`cpu_percent_total`), with
+  the core-equivalents as detail (`10.1% · ≈2.0 core`) — same convention as
+  the CPU tile and charts; the app never shows the raw per-core figure
+- Local model list with loaded state and model switching (with confirmation);
+  the list is re-read on the poll cadence, so a model stopped on the machine
+  stops showing as loaded within a refresh cycle
 
 **CHAT** — inference on your local models through the server proxy
 (llama-swap router): multiple persisted sessions, streaming replies, stop /

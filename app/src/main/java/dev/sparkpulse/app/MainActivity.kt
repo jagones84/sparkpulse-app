@@ -457,14 +457,14 @@ private fun SparkPulseDashboard(model: StatusViewModel = viewModel()) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(if (index < 9) "0${index + 1}" else "${index + 1}", color = Mint, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(end = 12.dp))
                             Text(process.name ?: "Unnamed process", color = TextMain, fontSize = 14.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            process.cpuPercent?.let { Text("${it.oneDecimal()}% CPU · ", color = TextMuted, fontSize = 13.sp) }
+                            cpuRowLabel(process)?.let { Text("$it · ", color = TextMuted, fontSize = 13.sp) }
                             Text(systemMemLabel(process.systemMemGb, process.rssMb), color = TextMuted, fontSize = 13.sp)
                             Text(if (expanded) " ▴" else " ▾", color = TextMuted, fontSize = 13.sp)
                         }
                         if (expanded) {
                             Text(
                                 "PID ${process.pid ?: "—"} · PPID ${process.ppid ?: "—"} · USER ${process.user ?: "—"}\n" +
-                                    "CPU ${process.cpuPercent?.oneDecimal() ?: "—"}% · MEM ${process.memPercent?.oneDecimal() ?: "—"}% · " +
+                                    "CPU ${cpuDetailLabel(process)} · MEM ${process.memPercent?.oneDecimal() ?: "—"}% · " +
                                     "RSS ${process.rssMb?.let { "${it.toInt()} MB" } ?: "—"} · PSS ${process.pssMb?.let { "${it.toInt()} MB" } ?: "—"} · " +
                                     "RUNNING ${process.elapsedSeconds?.let { formatElapsed(it) } ?: "—"}" +
                                     (state.snapshot.gpuProcesses.firstOrNull { it.pid == process.pid }?.vramMib?.let { "\nVRAM GPU ${if (it >= 1024) "${(it / 1024.0).oneDecimal()} GB" else "${it.toInt()} MB"}" } ?: ""),
@@ -762,6 +762,26 @@ private fun systemMemLabel(systemMemGb: Double?, rssMb: Double?): String = when 
     systemMemGb != null && systemMemGb >= 1.0 -> "${systemMemGb.oneDecimal()} GB"
     systemMemGb != null -> "${(systemMemGb * 1024).toInt()} MB"
     rssMb != null -> "${rssMb.toInt()} MB"
+    else -> "—"
+}
+
+/**
+ * CPU as the UI shows it, in the WHOLE-machine convention and never
+ * re-derived here: the server sends the normalized share
+ * (`cpu_percent_total`) plus the core-equivalent (`cpu_cores`). The compact
+ * row keeps only the share; the expanded detail adds the core-equivalents.
+ */
+private fun cpuRowLabel(p: GpuProcess): String? = when {
+    p.cpuPercentTotal != null -> "${p.cpuPercentTotal.oneDecimal()}% CPU"
+    p.cpuPercent != null -> "${p.cpuPercent.toInt()}% CPU" // older server
+    else -> null
+}
+
+private fun cpuDetailLabel(p: GpuProcess): String = when {
+    p.cpuPercentTotal != null && p.cpuCores != null ->
+        "${p.cpuPercentTotal.oneDecimal()}% · ≈${p.cpuCores.oneDecimal()} core"
+    p.cpuPercentTotal != null -> "${p.cpuPercentTotal.oneDecimal()}%"
+    p.cpuPercent != null -> "${p.cpuPercent.oneDecimal()}% · ≈${(p.cpuPercent / 100.0).oneDecimal()} core"
     else -> "—"
 }
 

@@ -42,7 +42,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /**
@@ -68,7 +70,14 @@ fun ChatScreen(host: String, model: ChatViewModel) {
     var followBottom by remember { mutableStateOf(true) }
     val context = LocalContext.current
 
-    LaunchedEffect(host) { model.loadModels(host) }
+    // Re-read the model list on a cadence so the ● loaded marker tracks the
+    // router; a model unloaded on the machine stops showing as loaded.
+    LaunchedEffect(host) {
+        while (isActive) {
+            model.loadModels(host)
+            delay(ModelRefresh.INTERVAL_MILLIS)
+        }
+    }
     // Restore this session's draft whenever the session changes.
     LaunchedEffect(model.currentId) {
         input = model.draftFor(model.currentId)
