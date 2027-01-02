@@ -160,6 +160,7 @@ class StatusParserTest {
         assertTrue(c.modelRouter)
         assertTrue(c.processPss)
         assertTrue(c.cpuTemp)
+        assertTrue(c.processGpu)
     }
 
     @Test
@@ -168,7 +169,8 @@ class StatusParserTest {
             """
             {"host_kind": "windows",
              "capabilities": {"unified_memory": false, "vram_reconciliation": false,
-                              "model_router": false, "process_pss": false, "cpu_temp": false}}
+                              "model_router": false, "process_pss": false, "cpu_temp": false,
+                              "process_gpu": true}}
             """.trimIndent()
         )
         val c = status.capabilities
@@ -177,6 +179,40 @@ class StatusParserTest {
         assertFalse(c.modelRouter)
         assertFalse(c.processPss)
         assertFalse(c.cpuTemp)
+        assertTrue(c.processGpu)
+    }
+
+    @Test
+    fun parsesDedicatedVramCounterSeparateFromSystemRam() {
+        val status = StatusParser.parse(
+            """
+            {"memory": {"unified_used_gb": null, "unified_total_gb": null,
+                        "ram_used_gb": 24.3, "ram_total_gb": 63.93,
+                        "system_used_gb": 24.3, "system_total_gb": 63.93,
+                        "vram_used_gb": 21.55, "vram_total_gb": 22.49}}
+            """.trimIndent()
+        )
+        val mem = status.memory
+        // VRAM and system RAM are two distinct counters, never merged.
+        assertEquals(21.55, mem.vramUsedGb!!, 0.0)
+        assertEquals(22.49, mem.vramTotalGb!!, 0.0)
+        assertEquals(24.3, mem.systemUsedGb!!, 0.0)
+        assertEquals(63.93, mem.systemTotalGb!!, 0.0)
+    }
+
+    @Test
+    fun parsesPerProcessGpuPercentAndLeavesItNullWhenAbsent() {
+        val status = StatusParser.parse(
+            """
+            {"top_procs": [
+              {"pid": 1, "name": "game.exe", "mem_gb": 4.9, "gpu_percent": 57.0},
+              {"pid": 2, "name": "idle.exe", "mem_gb": 0.2}
+            ]}
+            """.trimIndent()
+        )
+        val byName = status.topProcesses.associateBy { it.name }
+        assertEquals(57.0, byName["game.exe"]!!.gpuPercent!!, 0.0)
+        assertNull(byName["idle.exe"]!!.gpuPercent)
     }
 
     @Test

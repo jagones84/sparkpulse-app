@@ -38,6 +38,25 @@ screen or string added later.
   a user-chosen primary key plus fixed tie-breakers ending in a unique field
   (e.g. PID). Never rely on payload arrival order; keep exactly one sort
   function.
+- A sort key is offered only where the host reports the underlying figure:
+  gate it on a capability (`ProcessSort.keys`) and hide it otherwise. Never a
+  dead column.
+
+## Hosts and capabilities
+
+- The gateway contract is per-host `capabilities`; anything a host cannot
+  measure is shown as "not available", never borrowed from the other host.
+  Both hosts emit the block explicitly (DGX in `status_server.py`, Windows in
+  `windows_agent.py`) — keep the two in sync when a flag is added.
+- **Never merge two different memories into one counter.** A dedicated-VRAM
+  host shows GPU VRAM (used/total, GB *and* %) and system RAM as two separate
+  labelled counters (tile and card); a unified-memory host keeps one.
+- Measured on the Windows PC (2027-01-02): no CPU temperature is readable.
+  LibreHardwareMonitor reports `Core (Tctl/Tdie)=0` (only a foreign
+  `inpoutx64` driver is loaded — no MSR/SMN access) and OpenHardwareMonitor
+  enumerates no temperature sensor; the vulnerable-driver blocklist is on.
+  `cpu_temp` stays false until a working sensor bridge exists — no invented
+  value.
 
 ## Ops lessons
 
@@ -49,3 +68,7 @@ screen or string added later.
 - llama-swap ignores the config `port:` with this binary; set the bind with
   `-listen 127.0.0.1:8180`. Start it only for a proof and stop it after
   (leave the box as found).
+- Remote PowerShell through `ssh win_eth '…'` mangles quoting: put the script
+  in a `.ps1`, ship it with `scp`, run it with `-File`. To run in the agent's
+  real context, create a `schtasks /RU SYSTEM` task that calls a `.bat` and
+  read its redirected output file.

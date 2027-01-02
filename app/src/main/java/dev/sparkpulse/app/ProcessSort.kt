@@ -15,13 +15,20 @@ package dev.sparkpulse.app
  */
 object ProcessSort {
     const val CPU = "CPU"
+    const val GPU = "GPU"
     const val MEM = "MEM"
     const val VRAM = "VRAM"
     const val NAME = "NAME"
     const val PID = "PID"
 
-    /** Header order shown in the UI. */
-    val KEYS = listOf(CPU, MEM, VRAM, NAME, PID)
+    /**
+     * Canonical header order. GPU comes right after CPU; VRAM stays where the
+     * DGX list has always shown it. Use [keys] to show only the keys a host
+     * can actually fill (a host without per-process GPU/VRAM data must not
+     * present a dead column). On the DGX that is CPU/MEM/VRAM/NAME/PID, on
+     * Windows CPU/GPU/MEM/NAME/PID.
+     */
+    val KEYS = listOf(CPU, GPU, MEM, VRAM, NAME, PID)
 
     /** Default primary key: system memory (PSS), descending (v1.9.4 mandate). */
     const val DEFAULT_KEY = MEM
@@ -29,7 +36,23 @@ object ProcessSort {
     /** Only NAME reads best ascending; every numeric key defaults to descending. */
     fun defaultAscending(key: String): Boolean = key == NAME
 
-    private fun cpu(p: GpuProcess): Double = p.cpuPercent ?: -1.0
+    /**
+     * The subset of [KEYS] a host can sort by. [gpu] enables the GPU key only
+     * when the host reports a real per-process GPU figure; [vram] enables the
+     * VRAM key only when the host reports per-process VRAM. Everything else is
+     * always shown.
+     */
+    fun keys(gpu: Boolean, vram: Boolean): List<String> = KEYS.filter { key ->
+        when (key) {
+            GPU -> gpu
+            VRAM -> vram
+            else -> true
+        }
+    }
+
+    private fun cpu(p: GpuProcess): Double = p.cpuPercentTotal ?: p.cpuPercent ?: -1.0
+
+    private fun gpu(p: GpuProcess): Double = p.gpuPercent ?: -1.0
 
     private fun memGb(p: GpuProcess): Double =
         p.systemMemGb ?: p.memoryGb ?: (p.rssMb?.div(1024.0)) ?: -1.0
@@ -42,7 +65,8 @@ object ProcessSort {
      * Fixed tie-breakers. They run after the primary key and their direction
      * never flips with the primary one, so equal primary values always break
      * the same way. CPU desc -> memory (PSS) desc -> name asc -> PID asc.
-     * PID is unique, so the order is total.
+     * PID is unique, so the order is total. (Unchanged by the GPU key: the GPU
+     * value is a primary key only, exactly like the others.)
      */
     private val tieBreak: Comparator<GpuProcess> =
         compareByDescending<GpuProcess> { cpu(it) }
@@ -52,6 +76,7 @@ object ProcessSort {
 
     private fun primary(key: String, vramMib: (GpuProcess) -> Double?): Comparator<GpuProcess> = when (key) {
         CPU -> compareByDescending { cpu(it) }
+        GPU -> compareByDescending { gpu(it) }
         VRAM -> compareByDescending { vramMib(it) ?: -1.0 }
         NAME -> compareBy { name(it) }
         PID -> compareByDescending { pid(it) }

@@ -23,8 +23,10 @@ from the other host.
   reported processes (PSS) + an explicit rest bucket (other processes /
   kernel / cache) that must add up to the used total; VRAM attributed to
   GPU compute processes is shown as a **distinct**, non-additive figure.
-  On a host without unified memory the same card is titled system memory and
-  the unification notes are hidden
+  On a host with **dedicated** GPU memory (Windows) the graphics VRAM and the
+  system RAM are shown as **two separate labelled counters** (used/total in GB
+  *and* percent, in both the tile row and the memory section) — never merged
+  into one number; on a unified-memory host the single unified counter is kept
 - CPU utilisation with **per-core heatmap** (every core the host reports), CPU
   temperature and frequency, load average
 - Charts for CPU, GPU, temperatures, power, **unified memory**, network
@@ -34,11 +36,14 @@ from the other host.
   envelope, no smoothing)
 - Network / disk / system card, uptime, system info
 - Top-10 processes by **system memory (PSS)** — sortable headers
-  (CPU / MEM / VRAM / NAME / PID, order survives refresh), a **total
+  (CPU / GPU / MEM / VRAM / NAME / PID, order survives refresh), a **total
   deterministic order** with fixed tie-breakers (CPU → memory → name → PID,
   so it never reshuffles between polls), tap a row for
   PID, PPID, user, CPU / RAM %, RSS / PSS, elapsed time and the **full
-  command line**; the expanded row stays open across auto-refresh
+  command line**; the expanded row stays open across auto-refresh. Only the
+  keys a host can fill are offered — the **GPU** key appears where a real
+  per-process GPU figure exists (`nvidia-smi pmon`, Windows), the **VRAM** key
+  where per-process VRAM exists (DGX), so a host never shows a dead column
 - Process CPU is a **share of the whole machine** (`cpu_percent_total`), with
   the core-equivalents as detail (`10.1% · ≈2.0 core`) — same convention as
   the CPU tile and charts; the app never shows the raw per-core figure

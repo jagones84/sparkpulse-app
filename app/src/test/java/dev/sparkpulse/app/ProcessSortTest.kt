@@ -99,4 +99,34 @@ class ProcessSortTest {
         assertEquals(listOf(10L, 30L), ProcessSort.order(list, ProcessSort.MEM, false).map { it.pid })
         assertEquals(listOf(10L, 30L), ProcessSort.order(list, ProcessSort.MEM, true).map { it.pid })
     }
+
+    @Test
+    fun gpuKeyUsesPerProcessGpuPercent() {
+        val list = listOf(
+            proc(1, "a", 0.0, 1.0).copy(gpuPercent = 12.0),
+            proc(2, "b", 0.0, 1.0).copy(gpuPercent = 57.0),
+            proc(3, "c", 0.0, 1.0).copy(gpuPercent = null)
+        )
+        // 57 -> 12 -> null: a missing GPU figure sorts last, never as a value.
+        assertEquals(listOf(2L, 1L, 3L), ProcessSort.order(list, ProcessSort.GPU, false).map { it.pid })
+    }
+
+    @Test
+    fun gpuKeyTiesUseTheFixedCpuBreak() {
+        val list = listOf(
+            proc(1, "a", 5.0, 1.0).copy(gpuPercent = null),
+            proc(2, "b", 9.0, 1.0).copy(gpuPercent = null)
+        )
+        // No GPU figure anywhere -> the same fixed tie-break as every key.
+        assertEquals(listOf(2L, 1L), ProcessSort.order(list, ProcessSort.GPU, false).map { it.pid })
+    }
+
+    @Test
+    fun keysOfferOnlyWhatTheHostCanFill() {
+        // DGX: no per-process GPU, has per-process VRAM.
+        assertEquals(listOf("CPU", "MEM", "VRAM", "NAME", "PID"), ProcessSort.keys(gpu = false, vram = true))
+        // Windows: has per-process GPU, no per-process VRAM.
+        assertEquals(listOf("CPU", "GPU", "MEM", "NAME", "PID"), ProcessSort.keys(gpu = true, vram = false))
+        assertEquals(ProcessSort.KEYS, ProcessSort.keys(gpu = true, vram = true))
+    }
 }

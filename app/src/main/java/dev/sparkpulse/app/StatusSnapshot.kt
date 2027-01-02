@@ -35,7 +35,11 @@ data class Capabilities(
     val vramReconciliation: Boolean = true,
     val modelRouter: Boolean = true,
     val processPss: Boolean = true,
-    val cpuTemp: Boolean = true
+    val cpuTemp: Boolean = true,
+    // Per-process GPU usage (nvidia-smi pmon SM column). DGX reports it as
+    // unavailable (pmon prints "-"), Windows reports it. When false the UI
+    // hides the GPU sort instead of showing a dead column.
+    val processGpu: Boolean = true
 )
 
 data class CpuStatus(
@@ -105,8 +109,11 @@ data class MemoryStatus(
     val systemOtherGb: Double? = null,
     val reconcileToleranceGb: Double? = null,
     // VRAM attributed to GPU compute processes only: a different number
-    // from unified memory, never an extra bucket of it.
+    // from unified memory, never an extra bucket of it. On a host with a
+    // dedicated card (Windows) these are the card's VRAM used/total and form
+    // their own counter, separate from system RAM.
     val vramUsedGb: Double? = null,
+    val vramTotalGb: Double? = null,
     val swapUsedGb: Double? = null,
     val swapTotalGb: Double? = null
 )
@@ -128,6 +135,9 @@ data class GpuProcess(
     // these; it never re-derives them from cpuPercent.
     val cpuPercentTotal: Double? = null,
     val cpuCores: Double? = null,
+    // Share of the machine's GPU (nvidia-smi pmon SM %). Null when the host
+    // cannot report per-process GPU usage for this process.
+    val gpuPercent: Double? = null,
     val ppid: Long? = null,
     val user: String? = null,
     val cmdline: String? = null,
@@ -208,6 +218,7 @@ object StatusParser {
                 systemOtherGb = memory.optDoubleOrNull("system_other_gb"),
                 reconcileToleranceGb = memory.optDoubleOrNull("system_reconcile_tolerance_gb"),
                 vramUsedGb = memory.optDoubleOrNull("vram_used_gb"),
+                vramTotalGb = memory.optDoubleOrNull("vram_total_gb"),
                 swapUsedGb = memory.optDoubleOrNull("swap_used_gb"),
                 swapTotalGb = memory.optDoubleOrNull("swap_total_gb")
             ),
@@ -237,7 +248,8 @@ object StatusParser {
             vramReconciliation = optBooleanOrNull("vram_reconciliation") ?: true,
             modelRouter = optBooleanOrNull("model_router") ?: true,
             processPss = optBooleanOrNull("process_pss") ?: true,
-            cpuTemp = optBooleanOrNull("cpu_temp") ?: true
+            cpuTemp = optBooleanOrNull("cpu_temp") ?: true,
+            processGpu = optBooleanOrNull("process_gpu") ?: true
         )
     }
 
@@ -297,6 +309,7 @@ object StatusParser {
                     cpuPercent = process.optDoubleOrNull("cpu_pct"),
                     cpuPercentTotal = process.optDoubleOrNull("cpu_percent_total"),
                     cpuCores = process.optDoubleOrNull("cpu_cores"),
+                    gpuPercent = process.optDoubleOrNull("gpu_percent"),
                     ppid = process.optLongOrNull("ppid"),
                     user = process.optStringOrNull("user"),
                     cmdline = process.optStringOrNull("cmdline"),

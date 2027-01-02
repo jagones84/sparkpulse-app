@@ -236,15 +236,37 @@ private fun SparkPulseDashboard(model: StatusViewModel = viewModel(), hostSlot: 
             }
         }
         item {
-            val memUsed = state.snapshot.memory.systemUsedGb
-            val memTotal = state.snapshot.memory.systemTotalGb
-            MetricTile(
-                if (caps.unifiedMemory) "UNIFIED MEMORY" else "SYSTEM MEMORY",
-                if (memUsed != null && memTotal != null && memTotal > 0) "${(memUsed / memTotal * 100).toInt()}%" else "—",
-                Accent,
-                Modifier.fillMaxWidth(),
-                if (memUsed != null && memTotal != null) "${memUsed.oneDecimal()} / ${memTotal.oneDecimal()} GB" else "—"
-            )
+            if (caps.unifiedMemory) {
+                val memUsed = state.snapshot.memory.systemUsedGb
+                val memTotal = state.snapshot.memory.systemTotalGb
+                MetricTile(
+                    "UNIFIED MEMORY",
+                    pctLabel(memUsed, memTotal),
+                    Accent,
+                    Modifier.fillMaxWidth(),
+                    gbPairLabel(memUsed, memTotal)
+                )
+            } else {
+                // Dedicated card: VRAM and system RAM are two different
+                // counters and are never merged into one number.
+                val mem = state.snapshot.memory
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                    MetricTile(
+                        "GPU VRAM",
+                        pctLabel(mem.vramUsedGb, mem.vramTotalGb),
+                        Amber,
+                        Modifier.weight(1f),
+                        gbPairLabel(mem.vramUsedGb, mem.vramTotalGb)
+                    )
+                    MetricTile(
+                        "SYSTEM RAM",
+                        pctLabel(mem.systemUsedGb, mem.systemTotalGb),
+                        Accent,
+                        Modifier.weight(1f),
+                        gbPairLabel(mem.systemUsedGb, mem.systemTotalGb)
+                    )
+                }
+            }
         }
         item {
             SectionCard(title = "CPU · HEATMAP CORE", trailing = state.snapshot.cpu.count?.let { "$it CORE" } ?: "") {
@@ -266,53 +288,46 @@ private fun SparkPulseDashboard(model: StatusViewModel = viewModel(), hostSlot: 
         }
         item {
             val mem = state.snapshot.memory
-            val used = mem.systemUsedGb
-            val total = mem.systemTotalGb
-            val fraction = if (used != null && total != null && total > 0) (used / total).toFloat().coerceIn(0f, 1f) else 0f
-            SectionCard(
-                title = if (caps.unifiedMemory) "UNIFIED MEMORY" else "SYSTEM MEMORY",
-                trailing = if (used != null && total != null) "${used.oneDecimal()} / ${total.oneDecimal()} GB" else "NO DATA"
-            ) {
-                Box(Modifier.fillMaxWidth().height(10.dp).background(PanelRaised, RoundedCornerShape(6.dp))) {
-                    Box(
-                        Modifier.fillMaxWidth(fraction).height(10.dp).background(
-                            Brush.horizontalGradient(
-                                if (fraction > 0.85f) listOf(Amber, Coral)
-                                else listOf(Mint, Blue)
-                            ),
-                            RoundedCornerShape(6.dp)
-                        )
-                    )
-                }
-                Spacer(Modifier.height(10.dp))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    SmallStat("USED · SYSTEM", used, total)
-                    Text("${(fraction * 100).toInt()}%", color = TextMain, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                }
-                Spacer(Modifier.height(10.dp))
-                BreakdownRow("Top ${mem.systemProcsCount ?: "—"} processes · PSS", gbLabel(mem.systemProcsSumGb))
-                BreakdownRow("Rest · kernel · cache", gbLabel(mem.systemOtherGb))
-                BreakdownRow("= System used", gbLabel(used), emphasize = true)
-                run {
-                    val delta = if (used != null && mem.systemProcsSumGb != null && mem.systemOtherGb != null)
-                        kotlin.math.abs(mem.systemProcsSumGb + mem.systemOtherGb - used) else null
-                    val tol = mem.reconcileToleranceGb
-                    Text(
-                        "Δ ${delta?.let { gbLabel(it) } ?: "—"} · tol ${tol?.oneDecimal() ?: "—"} GB",
-                        color = if (delta != null && tol != null && delta <= tol) Mint else Amber,
-                        fontSize = 10.sp, modifier = Modifier.padding(top = 4.dp)
-                    )
-                }
-                Spacer(Modifier.height(10.dp))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text("GPU-ATTRIBUTED VRAM", color = TextMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                    Text(gbLabel(mem.vramUsedGb), color = Amber, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                }
-                if (caps.unifiedMemory) {
+            // The per-process memory figure is PSS only where the kernel
+            // exposes it; on a host without PSS the reported value is RSS.
+            val memMetric = if (caps.processPss) "PSS" else "RSS"
+            if (caps.unifiedMemory) {
+                MemoryCounterCard("UNIFIED MEMORY", mem.systemUsedGb, mem.systemTotalGb, "USED · SYSTEM") {
+                    Spacer(Modifier.height(10.dp))
+                    BreakdownRow("Top ${mem.systemProcsCount ?: "—"} processes · $memMetric", gbLabel(mem.systemProcsSumGb))
+                    BreakdownRow("Rest · kernel · cache", gbLabel(mem.systemOtherGb))
+                    BreakdownRow("= System used", gbLabel(mem.systemUsedGb), emphasize = true)
+                    ReconcileDelta(mem.systemUsedGb, mem.systemProcsSumGb, mem.systemOtherGb, mem.reconcileToleranceGb)
+                    Spacer(Modifier.height(10.dp))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("GPU-ATTRIBUTED VRAM", color = TextMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Text(gbLabel(mem.vramUsedGb), color = Amber, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    }
                     Text(
                         "On GB10 VRAM is part of unified memory — not additive.",
                         color = TextMuted, fontSize = 10.sp, modifier = Modifier.padding(top = 2.dp)
                     )
+                }
+            } else {
+                // Two separate, labelled counters — a dedicated card's VRAM and
+                // the system RAM are different memories and are never merged.
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    MemoryCounterCard("GPU VRAM", mem.vramUsedGb, mem.vramTotalGb, "USED · VRAM") {
+                        Spacer(Modifier.height(10.dp))
+                        BreakdownRow("Used (device-wide)", gbLabel(mem.vramUsedGb))
+                        BreakdownRow("= VRAM used", gbLabel(mem.vramUsedGb), emphasize = true)
+                        Text(
+                            "Dedicated GPU memory — counted separately from system RAM.",
+                            color = TextMuted, fontSize = 10.sp, modifier = Modifier.padding(top = 4.dp)
+                        )
+                    }
+                    MemoryCounterCard("SYSTEM RAM", mem.systemUsedGb, mem.systemTotalGb, "USED · SYSTEM") {
+                        Spacer(Modifier.height(10.dp))
+                        BreakdownRow("Top ${mem.systemProcsCount ?: "—"} processes · $memMetric", gbLabel(mem.systemProcsSumGb))
+                        BreakdownRow("Rest · kernel · cache", gbLabel(mem.systemOtherGb))
+                        BreakdownRow("= System used", gbLabel(mem.systemUsedGb), emphasize = true)
+                        ReconcileDelta(mem.systemUsedGb, mem.systemProcsSumGb, mem.systemOtherGb, mem.reconcileToleranceGb)
+                    }
                 }
             }
         }
@@ -437,7 +452,17 @@ private fun SparkPulseDashboard(model: StatusViewModel = viewModel(), hostSlot: 
         }
         item {
             SectionCard(title = "VRAM · GPU PROCESSES", trailing = state.snapshot.memory.vramUsedGb?.let { "${it.oneDecimal()} GB" } ?: "") {
-                if (state.snapshot.gpuProcesses.isEmpty()) {
+                if (!caps.vramReconciliation) {
+                    // Windows/WDDM gives no per-process VRAM figure: the rows
+                    // would all read "—", so show the honest device-wide number
+                    // instead of a list of dead values (the GPU VRAM counter
+                    // above holds the used/total figure).
+                    Text(
+                        "Per-process VRAM is not exposed by this driver (WDDM). " +
+                            "Device-wide used: ${gbLabel(state.snapshot.memory.vramUsedGb)}.",
+                        color = TextMuted, fontSize = 13.sp
+                    )
+                } else if (state.snapshot.gpuProcesses.isEmpty()) {
                     Text("No process using VRAM", color = TextMuted, fontSize = 13.sp)
                 } else {
                     state.snapshot.gpuProcesses.forEach { gp ->
@@ -448,22 +473,17 @@ private fun SparkPulseDashboard(model: StatusViewModel = viewModel(), hostSlot: 
                             color = Amber, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     }
                     }
-                    // Reconciliation only where the host exposes per-process
-                    // VRAM (DGX). On Windows the driver gives no per-process
-                    // figure, so the rows would be meaningless.
-                    if (caps.vramReconciliation) {
-                        val sumMib = state.snapshot.gpuProcesses.sumOf { it.vramMib ?: 0.0 }
-                        Spacer(Modifier.height(8.dp))
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Sum of compute processes", color = TextMuted, fontSize = 12.sp)
-                            Text(if (sumMib >= 1024) "${(sumMib / 1024.0).oneDecimal()} GB" else "${sumMib.toInt()} MB", color = TextMain, fontSize = 12.sp)
-                        }
-                        Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("TOTAL ATTRIBUTED VRAM", color = TextMain, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                            Text(state.snapshot.memory.vramUsedGb?.let { "${it.oneDecimal()} GB" } ?: "—", color = Amber, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                        }
+                    val sumMib = state.snapshot.gpuProcesses.sumOf { it.vramMib ?: 0.0 }
+                    Spacer(Modifier.height(8.dp))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Sum of compute processes", color = TextMuted, fontSize = 12.sp)
+                        Text(if (sumMib >= 1024) "${(sumMib / 1024.0).oneDecimal()} GB" else "${sumMib.toInt()} MB", color = TextMain, fontSize = 12.sp)
                     }
-                    if (caps.unifiedMemory && state.snapshot.gpuGraphicsProcesses.isNotEmpty()) {
+                    Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("TOTAL ATTRIBUTED VRAM", color = TextMain, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        Text(state.snapshot.memory.vramUsedGb?.let { "${it.oneDecimal()} GB" } ?: "—", color = Amber, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    }
+                    if (state.snapshot.gpuGraphicsProcesses.isNotEmpty()) {
                         Text(
                             "Unattributed: ${state.snapshot.gpuGraphicsProcesses.joinToString(", ") { it.name ?: "?" }} — graphics/desktop share the same unified memory (GB10 exposes no separate FB total).",
                             color = TextMuted, fontSize = 10.sp, modifier = Modifier.padding(top = 8.dp)
@@ -474,9 +494,13 @@ private fun SparkPulseDashboard(model: StatusViewModel = viewModel(), hostSlot: 
         }
         item {
             SectionCard(title = "TOP PROCESSES", trailing = "${state.snapshot.topProcesses.size} / 10") {
+                // Only the keys this host can actually fill are offered: a host
+                // without per-process GPU or VRAM data shows no dead column.
+                val sortKeys = ProcessSort.keys(caps.processGpu, caps.vramReconciliation)
+                val activeSortKey = if (procSortKey in sortKeys) procSortKey else ProcessSort.DEFAULT_KEY
                 Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    ProcessSort.KEYS.forEach { key ->
-                        val active = procSortKey == key
+                    sortKeys.forEach { key ->
+                        val active = activeSortKey == key
                         Text(
                             text = key + if (active) (if (procSortAsc) " ↑" else " ↓") else "",
                             color = if (active) Mint else TextMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold,
@@ -492,7 +516,7 @@ private fun SparkPulseDashboard(model: StatusViewModel = viewModel(), hostSlot: 
                 // fixed tie-breakers); see ProcessSort.
                 val sortedProcs = ProcessSort.order(
                     state.snapshot.topProcesses,
-                    procSortKey,
+                    activeSortKey,
                     procSortAsc
                 ) { p -> state.snapshot.gpuProcesses.firstOrNull { it.pid == p.pid }?.vramMib }
                 if (sortedProcs.isEmpty()) {
@@ -508,13 +532,16 @@ private fun SparkPulseDashboard(model: StatusViewModel = viewModel(), hostSlot: 
                             Text(if (index < 9) "0${index + 1}" else "${index + 1}", color = Mint, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(end = 12.dp))
                             Text(process.name ?: "Unnamed process", color = TextMain, fontSize = 14.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                             cpuRowLabel(process)?.let { Text("$it · ", color = TextMuted, fontSize = 13.sp) }
+                            gpuRowLabel(process, caps.processGpu)?.let { Text("$it · ", color = TextMuted, fontSize = 13.sp) }
                             Text(systemMemLabel(process.systemMemGb, process.rssMb), color = TextMuted, fontSize = 13.sp)
                             Text(if (expanded) " ▴" else " ▾", color = TextMuted, fontSize = 13.sp)
                         }
                         if (expanded) {
                             Text(
                                 "PID ${process.pid ?: "—"} · PPID ${process.ppid ?: "—"} · USER ${process.user ?: "—"}\n" +
-                                    "CPU ${cpuDetailLabel(process)} · MEM ${process.memPercent?.oneDecimal() ?: "—"}% · " +
+                                    "CPU ${cpuDetailLabel(process)}" +
+                                    (gpuDetailLabel(process, caps.processGpu)?.let { " · $it" } ?: "") + " · " +
+                                    "MEM ${process.memPercent?.oneDecimal() ?: "—"}% · " +
                                     "RSS ${process.rssMb?.let { "${it.toInt()} MB" } ?: "—"} · PSS ${process.pssMb?.let { "${it.toInt()} MB" } ?: "—"} · " +
                                     "RUNNING ${process.elapsedSeconds?.let { formatElapsed(it) } ?: "—"}" +
                                     (state.snapshot.gpuProcesses.firstOrNull { it.pid == process.pid }?.vramMib?.let { "\nVRAM GPU ${if (it >= 1024) "${(it / 1024.0).oneDecimal()} GB" else "${it.toInt()} MB"}" } ?: ""),
@@ -736,6 +763,56 @@ private fun MetricTile(label: String, value: String, accent: Color, modifier: Mo
     }
 }
 
+/**
+ * One labelled memory counter: used/total in GB and percent, a fill bar and
+ * optional breakdown rows. The unified-memory host renders one, a
+ * dedicated-card host renders two (VRAM and system RAM) — the same component,
+ * never a merged number.
+ */
+@Composable
+private fun MemoryCounterCard(
+    title: String,
+    usedGb: Double?,
+    totalGb: Double?,
+    usedLabel: String,
+    content: @Composable () -> Unit = {}
+) {
+    val fraction = if (usedGb != null && totalGb != null && totalGb > 0) (usedGb / totalGb).toFloat().coerceIn(0f, 1f) else 0f
+    SectionCard(
+        title = title,
+        trailing = if (usedGb != null && totalGb != null) gbPairLabel(usedGb, totalGb) else "NO DATA"
+    ) {
+        Box(Modifier.fillMaxWidth().height(10.dp).background(PanelRaised, RoundedCornerShape(6.dp))) {
+            Box(
+                Modifier.fillMaxWidth(fraction).height(10.dp).background(
+                    Brush.horizontalGradient(
+                        if (fraction > 0.85f) listOf(Amber, Coral) else listOf(Mint, Blue)
+                    ),
+                    RoundedCornerShape(6.dp)
+                )
+            )
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            SmallStat(usedLabel, usedGb, totalGb)
+            Text(pctLabel(usedGb, totalGb), color = TextMain, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        }
+        content()
+    }
+}
+
+/** Reconciliation check: |procs + rest − used| against the tolerance. */
+@Composable
+private fun ReconcileDelta(used: Double?, procsSum: Double?, other: Double?, tol: Double?) {
+    val delta = if (used != null && procsSum != null && other != null)
+        kotlin.math.abs(procsSum + other - used) else null
+    Text(
+        "Δ ${delta?.let { gbLabel(it) } ?: "—"} · tol ${tol?.oneDecimal() ?: "—"} GB",
+        color = if (delta != null && tol != null && delta <= tol) Mint else Amber,
+        fontSize = 10.sp, modifier = Modifier.padding(top = 4.dp)
+    )
+}
+
 @Composable
 private fun SectionCard(title: String, trailing: String = "", content: @Composable () -> Unit) {
     ForgeCard {
@@ -807,6 +884,14 @@ private fun ConnectionBadge(connection: ConnectionState, demo: Boolean) {
 
 private fun gbLabel(gb: Double?): String = gb?.let { "${it.oneDecimal()} GB" } ?: "—"
 
+/** Used/total in GB, or an em dash when either side is unknown. */
+private fun gbPairLabel(used: Double?, total: Double?): String =
+    if (used != null && total != null) "${used.oneDecimal()} / ${total.oneDecimal()} GB" else "—"
+
+/** Used/total as a whole percent, or an em dash when either side is unknown. */
+private fun pctLabel(used: Double?, total: Double?): String =
+    if (used != null && total != null && total > 0) "${(used / total * 100).toInt()}%" else "—"
+
 /** Per-process system memory label: PSS-based when available, else RSS. */
 private fun systemMemLabel(systemMemGb: Double?, rssMb: Double?): String = when {
     systemMemGb != null && systemMemGb >= 1.0 -> "${systemMemGb.oneDecimal()} GB"
@@ -834,6 +919,17 @@ private fun cpuDetailLabel(p: GpuProcess): String = when {
     p.cpuPercent != null -> "${p.cpuPercent.oneDecimal()}% · ≈${(p.cpuPercent / 100.0).oneDecimal()} core"
     else -> "—"
 }
+
+/**
+ * Per-process GPU usage in the compact row. Null (nothing rendered) when the
+ * host cannot report it or this process has no GPU figure — the column is
+ * never shown as a dead value.
+ */
+private fun gpuRowLabel(p: GpuProcess, available: Boolean): String? =
+    if (available) p.gpuPercent?.let { "GPU ${it.oneDecimal()}%" } else null
+
+private fun gpuDetailLabel(p: GpuProcess, available: Boolean): String? =
+    if (available) p.gpuPercent?.let { "GPU ${it.oneDecimal()}%" } else null
 
 private fun Double.oneDecimal(): String = String.format(Locale.ROOT, "%.1f", this)
 private fun Date.clockTime(): String = SimpleDateFormat("HH:mm:ss", Locale.ROOT).format(this)
