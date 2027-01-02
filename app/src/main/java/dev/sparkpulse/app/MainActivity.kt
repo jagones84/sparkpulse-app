@@ -159,9 +159,10 @@ private fun SparkPulseDashboard(model: StatusViewModel = viewModel()) {
     // Expansion is anchored to the PID and saved, so polling never closes
     // the row the user opened (-1 means "nothing expanded"; PIDs are > 0).
     var expandedPid by rememberSaveable { mutableStateOf(-1L) }
-    // Default order is by system memory (PSS), descending (v1.9.4).
-    var procSortKey by rememberSaveable { mutableStateOf("MEM") }
-    var procSortAsc by rememberSaveable { mutableStateOf(false) }
+    // Default order is by system memory (PSS), descending. The key and the
+    // direction are saved, so a poll never resets the user's choice.
+    var procSortKey by rememberSaveable { mutableStateOf(ProcessSort.DEFAULT_KEY) }
+    var procSortAsc by rememberSaveable { mutableStateOf(ProcessSort.defaultAscending(ProcessSort.DEFAULT_KEY)) }
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(horizontal = 18.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -424,29 +425,26 @@ private fun SparkPulseDashboard(model: StatusViewModel = viewModel()) {
         item {
             SectionCard(title = "TOP PROCESSES", trailing = "${state.snapshot.topProcesses.size} / 10") {
                 Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    listOf("CPU", "MEM", "VRAM", "NAME", "PID").forEach { key ->
+                    ProcessSort.KEYS.forEach { key ->
                         val active = procSortKey == key
                         Text(
                             text = key + if (active) (if (procSortAsc) " ↑" else " ↓") else "",
                             color = if (active) Mint else TextMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold,
                             modifier = Modifier.clickable {
                                 if (procSortKey == key) procSortAsc = !procSortAsc
-                                else { procSortKey = key; procSortAsc = key == "NAME" }
+                                else { procSortKey = key; procSortAsc = ProcessSort.defaultAscending(key) }
                             }
                         )
                     }
                     Text("tap header = sort · tap row = details", color = TextMuted, fontSize = 10.sp)
                 }
-                val sortedProcs = state.snapshot.topProcesses.let { list ->
-                    val sorted = when (procSortKey) {
-                        "MEM" -> list.sortedBy { it.systemMemGb ?: it.memoryGb ?: (it.rssMb?.div(1024.0)) ?: -1.0 }
-                        "VRAM" -> list.sortedBy { p -> state.snapshot.gpuProcesses.firstOrNull { it.pid == p.pid }?.vramMib ?: -1.0 }
-                        "NAME" -> list.sortedBy { (it.name ?: "").lowercase() }
-                        "PID" -> list.sortedBy { it.pid ?: -1L }
-                        else -> list.sortedBy { it.cpuPercent ?: -1.0 }
-                    }
-                    if (procSortAsc) sorted else sorted.reversed()
-                }
+                // Single source of truth for the order (total + deterministic,
+                // fixed tie-breakers); see ProcessSort.
+                val sortedProcs = ProcessSort.order(
+                    state.snapshot.topProcesses,
+                    procSortKey,
+                    procSortAsc
+                ) { p -> state.snapshot.gpuProcesses.firstOrNull { it.pid == p.pid }?.vramMib }
                 if (sortedProcs.isEmpty()) {
                     Text("No processes", color = TextMuted, fontSize = 14.sp)
                 } else sortedProcs.forEachIndexed { index, process ->

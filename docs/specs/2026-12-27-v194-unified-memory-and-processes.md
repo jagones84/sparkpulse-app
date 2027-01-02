@@ -46,17 +46,38 @@ honest and add up:
 ## 3. Top process list
 
 - **Default order is by system memory (MEM / PSS), descending.**
-- The existing sortable headers (CPU / MEM / VRAM / NOME / PID) keep
+- The existing sortable headers (CPU / MEM / VRAM / NAME / PID) keep
   working; the **MEM** header sorts on the new system-memory column
   (`systemMemGb`, RSS fallback) and a tap toggles asc/desc (default desc).
 - The chosen order **survives auto-refresh**: sort key and direction live in
   `rememberSaveable`, so polling never resets them.
+- The order is a **total order with fixed tie-breakers** — see §5.
 
 ## 4. Process-row expansion is stable
 
 - Expansion state is **anchored to the PID** (not the row index) and stored
   in `rememberSaveable`. Automatic polling never closes an expanded row;
   the detail stays open across every refresh (verified ≥ 3 poll cycles).
+
+## 5. Process list is a total, deterministic order
+
+- The order is **total and deterministic**: primary key chosen by the user
+  (default **MEM = system memory / PSS descending**), then **fixed
+  tie-breakers that never flip with the primary direction**:
+
+  ```
+  CPU desc  ->  system memory (PSS) desc  ->  name asc  ->  PID asc
+  ```
+
+  PID is unique, so no two rows ever compare equal. The same snapshot always
+  renders in the same order, and a poll never reshuffles rows that share a
+  primary value (the reported defect: rows at `0.0%` CPU appearing in random
+  memory order).
+- The order **never depends on the arrival order of the payload**. There is
+  exactly **one source of truth** for it — `ProcessSort.order(...)` in the
+  app — and no screen sorts a process list anywhere else.
+- The chosen key and direction live in `rememberSaveable`, so they **survive
+  auto-refresh and key changes**.
 
 ## Tests
 

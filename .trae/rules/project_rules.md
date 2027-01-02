@@ -21,3 +21,20 @@ Loaded by Trae for this workspace. Short and enforceable.
 
 Applies to `app/src/main` (Compose screens, ViewModels, stores) and to every
 screen or string added later.
+
+## Public repositories (sparkpulse-app, sparkpulse-server)
+
+- These repos are **public**. Nothing specific to the operator's machine
+  goes in code, tests, docs, config or **commit metadata**: no real host /
+  IP / hostname, username, filesystem path or e-mail.
+- Commit as `Muse <muse@local>` on author **and** committer — never the
+  operator's personal name or e-mail (git identity leaks through commit
+  metadata, which gitleaks does not scan).
+- Run the gitleaks full scan (`--log-opts=--all`) before every push.
+
+## Ordering
+
+- Any list that shows a ranking is **totally and deterministically ordered**:
+  a user-chosen primary key plus fixed tie-breakers ending in a unique field
+  (e.g. PID). Never rely on payload arrival order; keep exactly one sort
+  function.

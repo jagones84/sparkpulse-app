@@ -25,7 +25,9 @@ server address you enter.
   envelope, no smoothing)
 - Network / disk / system card, uptime, system info
 - Top-10 processes by **system memory (PSS)** — sortable headers
-  (CPU / MEM / VRAM / NOME / PID, order survives refresh), tap a row for
+  (CPU / MEM / VRAM / NAME / PID, order survives refresh), a **total
+  deterministic order** with fixed tie-breakers (CPU → memory → name → PID,
+  so it never reshuffles between polls), tap a row for
   PID, PPID, user, CPU / RAM %, RSS / PSS, elapsed time and the **full
   command line**; the expanded row stays open across auto-refresh
 - Local model list with loaded state and model switching (with confirmation)
