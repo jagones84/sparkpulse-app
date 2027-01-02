@@ -571,7 +571,9 @@ private fun SparkPulseDashboard(model: StatusViewModel = viewModel(), hostSlot: 
             }
         }
         item {
-            SectionCard(title = "DGX CONNECTION") {
+            // The card names the host being configured, like the header: the
+            // Windows view must not carry a DGX label.
+            SectionCard(title = if (hostSlot == PulseConfig.WINDOWS) "PC CONNECTION" else "DGX CONNECTION") {
                 OutlinedTextField(
                     value = hostInput,
                     onValueChange = { hostInput = it },
